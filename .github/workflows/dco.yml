@@ -1,0 +1,58 @@
+name: DCO
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: Check Signed-off-by
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check Developer Certificate of Origin sign-offs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+
+          # Every non-merge commit in the pull request must carry a
+          # "Signed-off-by: Name <email>" trailer (Developer Certificate of Origin 1.1).
+          signoff_re='^Signed-off-by:[[:space:]]+[^<>]+[[:space:]]+<[^<>[:space:]]+@[^<>[:space:]]+>[[:space:]]*$'
+
+          failed=()
+          checked=0
+          for sha in $(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}"); do
+            checked=$((checked + 1))
+            if ! git log -1 --format=%B "$sha" | grep -Eq "$signoff_re"; then
+              failed+=("$sha")
+            fi
+          done
+
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "DCO check failed. These commits have no valid 'Signed-off-by: Name <email>' line:"
+            for sha in "${failed[@]}"; do
+              echo "  $sha $(git log -1 --format=%s "$sha")"
+            done
+            echo ""
+            echo "To fix this, sign off your commits and push the branch again:"
+            echo "  - For a new commit: git commit -s"
+            echo "  - For the last commit: git commit --amend -s"
+            echo "  - For several commits: git rebase --signoff ${BASE_SHA}"
+            echo ""
+            echo "Each signed-off commit must contain a line such as:"
+            echo "  Signed-off-by: Your Name <your.email@example.com>"
+            echo ""
+            echo "See https://developercertificate.org/ and CONTRIBUTING.md for details."
+            exit 1
+          fi
+
+          echo "DCO check passed. All $checked non-merge commit(s) are signed off."
