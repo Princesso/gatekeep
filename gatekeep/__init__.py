@@ -1,5 +1,5 @@
 """
-gatekeep — declarative runtime contracts for agent tool calls.
+gatekeep: declarative runtime contracts for agent tool calls.
 
 Quick start::
 

@@ -1,5 +1,5 @@
 """
-gatekeep CLI — approval queue management and log observability.
+gatekeep CLI: approval queue management and log observability.
 
 Approval queue (requires a running ApprovalServer):
     python -m gatekeep pending  [--server http://localhost:8080]
@@ -143,7 +143,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="gatekeep",
-        description="gatekeep CLI — approval queue and log observability.",
+        description="gatekeep CLI: approval queue and log observability.",
     )
 
     sub = parser.add_subparsers(dest="command", required=True)

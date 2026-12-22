@@ -92,7 +92,7 @@ def test_always_check_is_skipped_in_bypass(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# @contract decorator — passing cases
+# @contract decorator: passing cases
 # ---------------------------------------------------------------------------
 
 def test_contract_allows_passing_require(tmp_path):
@@ -134,7 +134,7 @@ def test_contract_multiple_rules_all_pass(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# @contract decorator — block policy (default)
+# @contract decorator: block policy (default)
 # ---------------------------------------------------------------------------
 
 def test_contract_block_on_require_failure(tmp_path):
@@ -185,7 +185,7 @@ def test_contract_block_stops_execution(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# @contract decorator — monitor policy
+# @contract decorator: monitor policy
 # ---------------------------------------------------------------------------
 
 def test_contract_monitor_logs_but_allows(tmp_path, capsys):
@@ -221,7 +221,7 @@ def test_contract_monitor_returns_value(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# @contract decorator — registry
+# @contract decorator: registry
 # ---------------------------------------------------------------------------
 
 def test_contract_registers_by_name(tmp_path):
@@ -238,7 +238,7 @@ def test_contract_registers_by_name(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Stacked rules — first failing rule short-circuits
+# Stacked rules: first failing rule short-circuits
 # ---------------------------------------------------------------------------
 
 def test_stacked_rules_first_failure_wins(tmp_path):

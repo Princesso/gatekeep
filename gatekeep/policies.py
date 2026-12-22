@@ -35,7 +35,7 @@ class AskHumanConfig:
     Async-mode attributes:
         mode:              "sync" (default) or "async".
         queue:             ApprovalQueue instance (required when mode="async").
-        channels:          List[NotificationChannel] — channels to notify on submit.
+        channels:          List[NotificationChannel]: channels to notify on submit.
         server_base_url:   Base URL of the ApprovalServer, e.g. "http://localhost:8080".
                            Passed to channels for approve/deny link construction.
     """
@@ -148,7 +148,7 @@ def policy_block(
 
 
 # ---------------------------------------------------------------------------
-# ask-human — sync path (v1 behaviour, unchanged)
+# ask-human: sync path (v1 behaviour, unchanged)
 # ---------------------------------------------------------------------------
 
 def _read_with_timeout(prompt: str, timeout: Optional[float]) -> Optional[str]:
@@ -200,7 +200,7 @@ def _policy_ask_human_sync(
         print(
             f"\n[ASK-HUMAN] {wrapper.name}({_args_display(call_args)})\n"
             f"{_fmt_violation(violation, call_args)}\n"
-            f"  Decision: {decision} (stdin is not a TTY — reason: {reason})\n",
+            f"  Decision: {decision} (stdin is not a TTY, reason: {reason})\n",
             file=sys.stderr,
             flush=True,
         )
@@ -281,7 +281,7 @@ def _policy_ask_human_sync(
 
 
 # ---------------------------------------------------------------------------
-# ask-human — async path (v2.1)
+# ask-human: async path (v2.1)
 # ---------------------------------------------------------------------------
 
 def _policy_ask_human_async(
@@ -299,7 +299,7 @@ def _policy_ask_human_async(
             "Call configure_ask_human(mode='async', queue=ApprovalQueue(), ...)"
         )
 
-    # Submit to queue — get a PendingApprovalError to raise
+    # Submit to queue: get a PendingApprovalError to raise
     error = cfg.queue.submit(violation, wrapper, args, kwargs, call_args)
 
     # Send notifications via each configured channel
@@ -321,7 +321,7 @@ def _policy_ask_human_async(
 
 
 # ---------------------------------------------------------------------------
-# ask-human — dispatcher
+# ask-human: dispatcher
 # ---------------------------------------------------------------------------
 
 def policy_ask_human(

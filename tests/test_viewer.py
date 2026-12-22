@@ -1,5 +1,5 @@
 """
-Tests for gatekeep.viewer — stats computation, CLI rendering, HTML report.
+Tests for gatekeep.viewer: stats computation, CLI rendering, HTML report.
 """
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def test_compute_stats_block_rate():
 
 
 def test_compute_stats_block_rate_zero_total():
-    # no tools with 0 total — just verify ToolStats.block_rate is safe
+    # no tools with 0 total: just verify ToolStats.block_rate is safe
     from gatekeep.viewer import ToolStats
     ts_empty = ToolStats(tool="x")
     assert ts_empty.block_rate == 0.0
@@ -198,7 +198,7 @@ def test_compute_stats_approval_times_denied_also_counted():
 
 
 def test_compute_stats_no_approval_times_without_pending():
-    # approved without preceding pending (e.g. sync approved) — no time recorded
+    # approved without preceding pending (e.g. sync approved): no time recorded
     stats = compute_stats(SAMPLE_EVENTS)
     assert stats.approval_times == []
 

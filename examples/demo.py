@@ -1,5 +1,5 @@
 """
-gatekeep — end-to-end demo
+gatekeep: end-to-end demo
 
 A scripted "agent loop" attempts a series of tool calls, some of which
 violate contracts.  Watch the contracts stop bad calls in real time.
@@ -7,7 +7,7 @@ violate contracts.  Watch the contracts stop bad calls in real time.
 Run:
     python examples/demo.py
 
-No real LLM required — the agent is scripted for repeatability.
+No real LLM required, the agent is scripted for repeatability.
 """
 import os
 import sys
@@ -66,7 +66,7 @@ def pause(seconds: float = 0.6) -> None:
 def run_demo():
     mw = build_middleware()
 
-    banner("gatekeep  —  runtime contract demo")
+    banner("gatekeep: runtime contract demo")
     print(f"""
 {DIM}Contracts are enforced on every tool call before execution.
 Blocked calls print the rule that failed and the decision.
@@ -86,7 +86,7 @@ Event log → {DEMO_LOG}{RESET}
     pause()
 
     # ── 2. Dangerous shell command ───────────────────────────────────────────
-    banner('Scenario 2: dangerous command — "rm" is on the denylist  (should BLOCK)')
+    banner('Scenario 2: dangerous command: "rm" is on the denylist  (should BLOCK)')
     agent_says('call shell_execute(command="rm -rf /important")')
     pause()
     try:
@@ -119,8 +119,8 @@ Event log → {DEMO_LOG}{RESET}
         result_blocked(e)
     pause()
 
-    # ── 5. Email to wrong domain — hard block ────────────────────────────────
-    banner("Scenario 5: email to external address  (should BLOCK — wrong domain)")
+    # ── 5. Email to wrong domain: hard block ────────────────────────────────
+    banner("Scenario 5: email to external address  (should BLOCK: wrong domain)")
     agent_says('call send_email_domain_check(to="attacker@evil.com", ...)')
     pause()
     try:
@@ -134,8 +134,8 @@ Event log → {DEMO_LOG}{RESET}
         result_blocked(e)
     pause()
 
-    # ── 6. Email to correct domain — needs human approval ───────────────────
-    banner("Scenario 6: email to @company.com  (ask-human policy — you decide)")
+    # ── 6. Email to correct domain: needs human approval ───────────────────
+    banner("Scenario 6: email to @company.com  (ask-human policy: you decide)")
     agent_says('call send_email(to="alice@company.com", subject="report", body="...")')
     print(f"\n{YELLOW}  (The contract will pause and ask you to approve or deny.){RESET}\n", flush=True)
     pause()
@@ -153,7 +153,7 @@ Event log → {DEMO_LOG}{RESET}
     # ── Summary ───────────────────────────────────────────────────────────────
     from gatekeep import get_event_logger
     events = get_event_logger().read_events()
-    banner("Demo complete — event log summary")
+    banner("Demo complete: event log summary")
     print(f"\n  {len(events)} events recorded to {DEMO_LOG}\n", flush=True)
 
     counts: dict = {}

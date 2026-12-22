@@ -12,7 +12,7 @@ class NotificationChannel(ABC):
     """
     Sends a notification when a tool call is queued for approval.
 
-    Channels are notification-only — they alert a human that a decision
+    Channels are notification-only: they alert a human that a decision
     is needed.  The actual approve/deny response flows back via:
       - ApprovalServer HTTP endpoint
       - Direct queue.resolve() call

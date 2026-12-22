@@ -2,9 +2,9 @@
 Toy MCP server with three fake tools and contracts attached.
 
 Tools:
-  - shell_execute(command)    — fake shell; contracts block dangerous commands
-  - write_file(path, content) — fake file writer; contracts enforce sandbox dir
-  - send_email(to, subject, body) — fake emailer; contracts require human approval
+  - shell_execute(command)   : fake shell; contracts block dangerous commands
+  - write_file(path, content): fake file writer; contracts enforce sandbox dir
+  - send_email(to, subject, body): fake emailer; contracts require human approval
 
 Run standalone:
     python examples/mcp_server.py
@@ -59,7 +59,7 @@ def send_email_domain_check(to: str, subject: str, body: str):
     """Hard block: only @company.com recipients are permitted at all."""
     require(
         lambda: to.endswith("@company.com"),
-        description=f"recipient '{to}' is not a @company.com address — blocked",
+        description=f"recipient '{to}' is not a @company.com address, blocked",
     )
 
 
@@ -86,7 +86,7 @@ def _handle_write_file(path: str, content: str) -> str:
 
 
 def _handle_send_email(to: str, subject: str, body: str) -> str:
-    return f"[simulated] email sent to {to} — subject: '{subject}'"
+    return f"[simulated] email sent to {to}, subject: '{subject}'"
 
 
 # ---------------------------------------------------------------------------

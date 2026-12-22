@@ -130,7 +130,7 @@ def test_non_tty_denial_logged(tmp_path):
         from gatekeep import always_check
         always_check("needs approval")
 
-    # stdin won't be a tty in test runner — denial should be automatic
+    # stdin won't be a tty in test runner: denial should be automatic
     with pytest.raises(ContractViolationError):
         guarded_tool_abc(1)
 

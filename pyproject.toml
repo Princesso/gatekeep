@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "gatekeep"
 version = "0.4.0"
-description = "Declarative runtime contracts for agent tool calls — intercept before execution, not after."
+description = "Declarative runtime contracts for agent tool calls: intercept before execution, not after."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"

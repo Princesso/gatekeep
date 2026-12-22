@@ -4,7 +4,7 @@ LocalApprovalStore: persists ApprovalRequest records as JSON Lines.
 One file per gatekeep installation; records are rewritten on every status
 change using an atomic rename.  Suitable for single-process use.
 
-The store is optional — ApprovalQueue works fine without it (in-memory only).
+The store is optional: ApprovalQueue works fine without it (in-memory only).
 Attach a store when you want an on-disk audit trail that survives requests
 from external systems (e.g. the ApprovalServer) or process restarts.
 """

@@ -1,5 +1,5 @@
 """
-gatekeep.approval — async approval queue, server, and notification channels.
+gatekeep.approval: async approval queue, server, and notification channels.
 
 Quick start::
 

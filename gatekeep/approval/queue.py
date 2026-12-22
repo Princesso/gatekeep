@@ -14,7 +14,7 @@ Resolution arrives via:
 Thread safety: all mutations are protected by a single lock.
 
 Persistence: if a LocalApprovalStore is supplied, every status change is
-written to disk.  The in-process threading.Event is never persisted — if the
+written to disk.  The in-process threading.Event is never persisted: if the
 process restarts, pending approvals lose their event and cannot be woken.
 This is documented as a v2.1 limitation.
 """
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 
 # ---------------------------------------------------------------------------
-# ApprovalRequest — the serialisable part
+# ApprovalRequest: the serialisable part
 # ---------------------------------------------------------------------------
 
 class ApprovalRequest:
@@ -76,7 +76,7 @@ class ApprovalRequest:
 
 
 # ---------------------------------------------------------------------------
-# _PendingEntry — in-process, never serialised
+# _PendingEntry: in-process, never serialised
 # ---------------------------------------------------------------------------
 
 class _PendingEntry:
@@ -107,7 +107,7 @@ class _PendingEntry:
 
 
 # ---------------------------------------------------------------------------
-# PendingApprovalError — the public exception
+# PendingApprovalError: the public exception
 # ---------------------------------------------------------------------------
 
 class PendingApprovalError(Exception):
@@ -175,7 +175,7 @@ class ApprovalQueue:
     Thread-safe in-process queue for pending tool-call approvals.
 
     Optionally backed by a LocalApprovalStore for durable audit records.
-    The in-process threading.Event is never persisted — process restarts
+    The in-process threading.Event is never persisted: process restarts
     will leave old "pending" records in the store but cannot resolve them.
     """
 
@@ -266,7 +266,7 @@ class ApprovalQueue:
             channel=channel,
         )
 
-        # Wake any waiting thread last — the log entry is written before waking
+        # Wake any waiting thread last: the log entry is written before waking
         entry.resolve(decision)
         return entry.request
 

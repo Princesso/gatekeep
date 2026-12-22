@@ -2,7 +2,7 @@
 Storage backend abstraction.
 
 v1 ships only LocalFileBackend. The ABC here is the seam a hosted backend
-would implement later — see README "planned for later" section.
+would implement later: see README "planned for later" section.
 """
 from __future__ import annotations
 

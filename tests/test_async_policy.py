@@ -271,7 +271,7 @@ def test_multiple_channels_all_notified(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Backward compat — sync mode still works alongside async config
+# Backward compat: sync mode still works alongside async config
 # ---------------------------------------------------------------------------
 
 def test_sync_mode_still_auto_denies_when_non_tty(tmp_path):
