@@ -140,3 +140,15 @@ def test_non_tty_denial_logged(tmp_path):
     ev = denied[-1]
     assert "reason" in ev
     assert "non_tty" in ev["reason"] or "timeout" in ev["reason"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions only")
+def test_new_event_log_is_owner_only(tmp_path):
+    import stat
+
+    from gatekeep.storage import LocalFileBackend
+
+    backend = LocalFileBackend(tmp_path / "logs" / "events.jsonl")
+    backend.append_event({"event": "allowed"})
+    mode = stat.S_IMODE(os.stat(backend.log_path).st_mode)
+    assert mode == 0o600

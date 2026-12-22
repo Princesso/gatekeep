@@ -7,9 +7,18 @@ would implement later — see README "planned for later" section.
 from __future__ import annotations
 
 import json
+import os
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import List, Union
+
+
+def _restrict(path: Path, mode: int) -> None:
+    """Best-effort chmod; ignored on platforms without POSIX permissions."""
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
 
 
 class StorageBackend(ABC):
@@ -35,11 +44,16 @@ class LocalFileBackend(StorageBackend):
             log_path = Path.home() / ".gatekeep" / "events.jsonl"
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        _restrict(self.log_path.parent, 0o700)
 
     def append_event(self, event: dict) -> None:
         line = json.dumps(event, default=str) + "\n"
+        existed = self.log_path.exists()
         with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(line)
+        if not existed:
+            # Logs can contain tool arguments, so keep new files owner-only.
+            _restrict(self.log_path, 0o600)
 
     def read_events(self) -> List[dict]:
         if not self.log_path.exists():

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import List, Union
 
 from gatekeep.approval.queue import ApprovalRequest
+from gatekeep.storage import _restrict
 
 
 class LocalApprovalStore:
@@ -25,6 +26,7 @@ class LocalApprovalStore:
             path = Path.home() / ".gatekeep" / "approvals.jsonl"
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        _restrict(self.path.parent, 0o700)
 
     def save(self, request: ApprovalRequest) -> None:
         """Upsert a request record (identified by request_id)."""
@@ -34,6 +36,8 @@ class LocalApprovalStore:
         with open(tmp, "w", encoding="utf-8") as f:
             for r in records.values():
                 f.write(json.dumps(r.to_dict()) + "\n")
+        # Approval records can contain tool arguments, so keep them owner-only.
+        _restrict(tmp, 0o600)
         tmp.replace(self.path)
 
     def load_pending(self) -> List[ApprovalRequest]:
