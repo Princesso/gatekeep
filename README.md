@@ -27,10 +27,18 @@ Agent observability tools work *after the fact*: replay logs, inspect traces, au
 
 ## Installation
 
-The name `gatekeep` on PyPI belongs to an unrelated package, so install from GitHub instead:
+The distribution is named `gatekeep-contracts`, because the name `gatekeep` on PyPI belongs to an unrelated package. The import name stays `gatekeep`.
+
+Install from GitHub:
 
 ```bash
-pip install "gatekeep @ git+https://github.com/Princesso/gatekeep.git@v0.4.0"
+pip install "gatekeep-contracts @ git+https://github.com/Princesso/gatekeep.git@v0.4.0"
+```
+
+Once `gatekeep-contracts` is published on PyPI, you can also install it with:
+
+```bash
+pip install gatekeep-contracts
 ```
 
 Or clone the repository and install it in editable mode:
@@ -41,7 +49,7 @@ cd gatekeep
 pip install -e .
 ```
 
-Until the `v0.4.0` tag is published, leave off `@v0.4.0` to install from the default branch.
+Until the `v0.4.0` tag is published, leave off `@v0.4.0` to install from the `main` branch.
 
 ## Quick start
 
