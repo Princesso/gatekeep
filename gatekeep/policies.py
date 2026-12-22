@@ -1,7 +1,7 @@
 """
-The three v1 policies: block, ask-human, monitor.
+The three core policies: block, ask-human, monitor.
 
-v2.1 additions to ask-human:
+Additions to ask-human for async approvals:
   - mode="async": queues the call instead of blocking; raises PendingApprovalError
   - Pluggable notification channels (CLIChannel, SlackWebhookChannel, ...)
   - Configurable server_base_url for approve/deny links in notifications
@@ -71,7 +71,7 @@ def configure_ask_human(
 
         configure_ask_human(timeout=10, timeout_decision="deny")
 
-    Async (v2.1):
+    Async:
 
         from gatekeep.approval import ApprovalQueue, ApprovalServer
         from gatekeep.approval.channels import CLIChannel
@@ -281,7 +281,7 @@ def _policy_ask_human_sync(
 
 
 # ---------------------------------------------------------------------------
-# ask-human: async path (v2.1)
+# ask-human: async path
 # ---------------------------------------------------------------------------
 
 def _policy_ask_human_async(

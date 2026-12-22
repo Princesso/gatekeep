@@ -16,7 +16,7 @@ Thread safety: all mutations are protected by a single lock.
 Persistence: if a LocalApprovalStore is supplied, every status change is
 written to disk.  The in-process threading.Event is never persisted: if the
 process restarts, pending approvals lose their event and cannot be woken.
-This is documented as a v2.1 limitation.
+This is a known limitation of the in-process design.
 """
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 """
-v2.4 observability: log viewer, aggregate stats, HTML report.
+Observability: log viewer, aggregate stats, HTML report.
 
 All data comes from the JSON Lines event log: no separate state.
 
