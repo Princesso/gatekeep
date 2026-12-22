@@ -552,6 +552,21 @@ from gatekeep import configure_logger
 configure_logger(log_path="/var/log/myapp/contracts.jsonl")
 ```
 
+## Configuration
+
+gatekeep reads one environment variable:
+
+| Variable | Used by | Description |
+|----------|---------|-------------|
+| `GATEKEEP_APPROVAL_TOKEN` | `ApprovalServer` and the `python -m gatekeep` approval commands | Optional shared token. When set, every approval request must send it as an `Authorization: Bearer <token>` header or a `?token=<token>` query parameter. Leave it unset for localhost-only servers. See [ApprovalServer](#approvalserver) and [CLI reference](#cli-reference). |
+
+[`.env.example`](.env.example) lists the variable with a short comment and no real secret. Copy it to `.env` or export the variable in your shell.
+
+Two functions configure gatekeep in code:
+
+- `configure_ask_human()` from `gatekeep.policies` sets the ask-human behaviour: `mode` (`"sync"` by default, or `"async"`), `timeout` (30 seconds by default, `None` disables it), `timeout_decision` and `non_tty_decision` (`"deny"` by default), plus `queue`, `channels` and `server_base_url` for async mode. See [Ask-human: sync mode](#ask-human-sync-mode) and [Ask-human: async mode](#ask-human-async-mode).
+- `configure_logger()` from `gatekeep` replaces the global event logger: pass `log_path` for a custom JSON Lines file, or `backend` for a custom storage backend. Call it before defining any contracts. See [Event log](#event-log).
+
 ## Project structure
 
 ```
