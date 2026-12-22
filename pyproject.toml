@@ -7,6 +7,7 @@ name = "gatekeep-contracts"
 version = "0.4.0"
 description = "Declarative runtime contracts for agent tool calls: intercept before execution, not after."
 readme = "README.md"
+authors = [{ name = "Oluebube Princess Egbuna" }]
 license = { text = "MIT" }
 requires-python = ">=3.9"
 keywords = ["agents", "ai", "safety", "contracts", "mcp", "tool-calls"]
