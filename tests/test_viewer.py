@@ -380,6 +380,20 @@ def test_render_html_escapes_special_chars():
     assert "&lt;script&gt;" in html
 
 
+def test_render_html_escapes_tampered_timestamps_in_header():
+    payload = "<img src=x onerror=alert(1)>"
+    events = [
+        _ev("allowed", tool="t", timestamp=payload),
+        _ev("allowed", tool="t", timestamp=payload + "-later"),
+    ]
+    stats = compute_stats(events)
+    html = render_html(events, stats)
+    header = html.split('<div class="meta">', 1)[1].split("</div>", 1)[0]
+    assert "<img" not in header
+    # Timestamps are truncated to 19 characters in the header.
+    assert header.count("&lt;img src=x onerror=") == 2
+
+
 def test_render_html_approval_section_present_when_times_exist():
     events = _async_pair(delta_seconds=30)
     stats = compute_stats(events)
