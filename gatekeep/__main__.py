@@ -14,6 +14,7 @@ Log observability (reads the local JSON Lines event log):
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sys
 import urllib.error
@@ -22,16 +23,24 @@ import urllib.request
 
 # ── HTTP helpers (approval queue commands) ────────────────────────────────────
 
+def _auth_headers() -> dict:
+    """Send the approval token when GATEKEEP_APPROVAL_TOKEN is set."""
+    token = os.environ.get("GATEKEEP_APPROVAL_TOKEN")
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def _get(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=10) as r:
+    req = urllib.request.Request(url, headers=_auth_headers())
+    with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read())
 
 
 def _post(url: str, body: dict) -> dict:
     data = json.dumps(body).encode()
+    headers = {"Content-Type": "application/json", **_auth_headers()}
     req = urllib.request.Request(
         url, data=data,
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=10) as r:
