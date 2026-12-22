@@ -8,7 +8,7 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from gatekeep import contract, forbid, require, always_check, ContractViolationError
-from gatekeep.core import _ContractViolation, _bypass_active
+from gatekeep.core import _ContractViolation
 
 
 # ---------------------------------------------------------------------------
@@ -200,7 +200,7 @@ def test_contract_monitor_logs_but_allows(tmp_path, capsys):
         side_effects.append("ran")
         return x * 10
 
-    result = loose(-5)
+    loose(-5)
 
     assert "ran" in side_effects
     captured = capsys.readouterr()

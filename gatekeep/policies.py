@@ -266,11 +266,11 @@ def _policy_ask_human_sync(
             )
 
     if answer in ("y", "yes"):
-        print(f"  Decision: approved by human\n", file=sys.stderr, flush=True)
+        print("  Decision: approved by human\n", file=sys.stderr, flush=True)
         wrapper.event_logger.log("approved", wrapper.name, call_args, violation=violation)
         return wrapper.execute_bypass(*args, **kwargs)
     else:
-        print(f"  Decision: denied by human\n", file=sys.stderr, flush=True)
+        print("  Decision: denied by human\n", file=sys.stderr, flush=True)
         wrapper.event_logger.log("denied", wrapper.name, call_args, violation=violation)
         raise ContractViolationError(
             rule_type=violation.rule_type,

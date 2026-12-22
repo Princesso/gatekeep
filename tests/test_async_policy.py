@@ -209,7 +209,8 @@ def test_full_async_flow_approve(tmp_path):
     # 2. Agent does other work while waiting...
     # 3. Approval arrives (from another thread / HTTP server)
     def _approve():
-        import time; time.sleep(0.05)
+        import time
+        time.sleep(0.05)
         q.resolve(error.request_id, "approved", resolver="tester", channel="test")
 
     threading.Thread(target=_approve, daemon=True).start()

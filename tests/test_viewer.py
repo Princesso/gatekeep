@@ -139,7 +139,6 @@ def test_compute_stats_block_rate():
 
 
 def test_compute_stats_block_rate_zero_total():
-    ts = compute_stats([]).per_tool
     # no tools with 0 total — just verify ToolStats.block_rate is safe
     from gatekeep.viewer import ToolStats
     ts_empty = ToolStats(tool="x")

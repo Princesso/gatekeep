@@ -19,7 +19,7 @@ Each record (fields present only when relevant):
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from gatekeep.core import _ContractViolation

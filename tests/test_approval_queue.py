@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from gatekeep import configure_logger, contract, always_check, ContractViolationError
+from gatekeep import configure_logger, contract, always_check
 from gatekeep.approval.queue import ApprovalQueue, ApprovalRequest, PendingApprovalError
 from gatekeep.policies import configure_ask_human, reset_ask_human_config
 

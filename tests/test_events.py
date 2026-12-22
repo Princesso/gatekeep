@@ -9,8 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from gatekeep import configure_logger, contract, forbid, get_event_logger, require, ContractViolationError
-from gatekeep.storage import LocalFileBackend
+from gatekeep import configure_logger, contract, forbid, require, ContractViolationError
 
 
 def _make_logger(tmp_path):
@@ -95,7 +94,7 @@ def test_jsonlines_format(tmp_path):
     fmt_tool_abc(1)
 
     with open(path) as f:
-        lines = [l.strip() for l in f if l.strip()]
+        lines = [line.strip() for line in f if line.strip()]
 
     for line in lines:
         obj = json.loads(line)

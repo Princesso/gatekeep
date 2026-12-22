@@ -17,7 +17,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from gatekeep import configure_logger
 from gatekeep.core import ContractViolationError
-from gatekeep.storage import LocalFileBackend
 
 # Point the event log at a demo-local file so we don't pollute ~/.gatekeep
 DEMO_LOG = "/tmp/gatekeep_demo/events.jsonl"

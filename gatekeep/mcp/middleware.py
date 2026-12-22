@@ -19,7 +19,7 @@ specific MCP server library; wire it into whatever MCP framework you use.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 from gatekeep.core import ContractViolationError, get_contract
 

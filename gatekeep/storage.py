@@ -7,11 +7,9 @@ would implement later — see README "planned for later" section.
 from __future__ import annotations
 
 import json
-import os
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import List, Union
 
 
 class StorageBackend(ABC):
