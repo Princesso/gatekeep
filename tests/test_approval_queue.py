@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from gatekeep import configure_logger, contract, always_check, ContractViolationError
+from gatekeep import configure_logger, contract, always_check
 from gatekeep.approval.queue import ApprovalQueue, ApprovalRequest, PendingApprovalError
 from gatekeep.policies import configure_ask_human, reset_ask_human_config
 
@@ -166,7 +166,7 @@ def test_resolve_denied_wakes_wait(tmp_path):
 def test_wait_returns_none_on_timeout(tmp_path):
     q = _make_queue()
     e = _make_pending(q, tmp_path)
-    # Don't resolve — wait should time out
+    # Don't resolve: wait should time out
     decision = e.wait(timeout=0.05)
     assert decision is None
 

@@ -3,10 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-# NOTE: "gatekeep" is the confirmed package name.
 name = "gatekeep"
-version = "0.2.0"
-description = "Declarative runtime contracts for agent tool calls — intercept before execution, not after."
+version = "0.4.0"
+description = "Declarative runtime contracts for agent tool calls: intercept before execution, not after."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
@@ -20,6 +19,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Libraries",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -32,8 +32,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/PLACEHOLDER/gatekeep"
-"Bug Tracker" = "https://github.com/PLACEHOLDER/gatekeep/issues"
+Homepage = "https://github.com/Princesso/gatekeep"
+"Bug Tracker" = "https://github.com/Princesso/gatekeep/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["gatekeep"]
@@ -41,3 +41,8 @@ packages = ["gatekeep"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
+
+[tool.ruff.lint]
+# Default pyflakes and pycodestyle error checks. Broader rule sets can be
+# enabled later once the existing findings are cleaned up.
+select = ["E4", "E7", "E9", "F", "W"]

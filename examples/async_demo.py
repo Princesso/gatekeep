@@ -1,5 +1,5 @@
 """
-gatekeep v2.1 — async approval queue demo
+gatekeep v2.1: async approval queue demo
 
 Shows the full async flow:
   1. Configure ask-human with mode="async" + CLIChannel + ApprovalServer
@@ -73,11 +73,11 @@ def run_demo() -> None:
         server_base_url=server.base_url(),
     )
 
-    section("gatekeep v2.1  —  async approval demo")
+    section("gatekeep v2.1: async approval demo")
     print(f"""
 {DIM}Async mode: the agent receives PendingApprovalError immediately and can
-continue other work.  Approval arrives via queue.resolve() — or via the
-HTTP server at {server.base_url()} — without blocking the agent.
+continue other work.  Approval arrives via queue.resolve(), or via the
+HTTP server at {server.base_url()}, without blocking the agent.
 
 Event log → {DEMO_LOG}{RESET}
 """, flush=True)
@@ -88,7 +88,7 @@ Event log → {DEMO_LOG}{RESET}
         always_check("human approval required before sending any report")
         return f"report sent to {to}"
 
-    # ── Step 1: Agent calls the tool — gets PendingApprovalError ────────────
+    # ── Step 1: Agent calls the tool, gets PendingApprovalError ────────────
     section("Step 1: Agent calls send_report → gets PendingApprovalError")
     agent('call send_report(to="cto@company.com", subject="Q4 numbers")')
     time.sleep(0.3)
@@ -99,7 +99,7 @@ Event log → {DEMO_LOG}{RESET}
         send_report(to="cto@company.com", subject="Q4 numbers")
     except PendingApprovalError as e:
         pending_error = e
-        system(f"PendingApprovalError raised — request id: {e.request_id}")
+        system(f"PendingApprovalError raised, request id: {e.request_id}")
         system("Agent is NOT blocked. Continuing with other work…")
 
     # ── Step 2: Agent does other work ────────────────────────────────────────
@@ -120,7 +120,7 @@ Event log → {DEMO_LOG}{RESET}
             "approved",
             resolver="cfo@company.com",
             channel="slack",
-            notes="Looks good — send it",
+            notes="Looks good, send it",
         )
         approver(f"Approved request {pending_error.request_id}")
 
@@ -129,7 +129,7 @@ Event log → {DEMO_LOG}{RESET}
 
     # ── Step 4: Agent waits for decision ────────────────────────────────────
     section("Step 4: Agent waits for decision (up to 10s)")
-    agent("e.wait(timeout=10)  — blocking until resolved…")
+    agent("e.wait(timeout=10), blocking until resolved…")
     decision = pending_error.wait(timeout=10.0)
     system(f"Decision received: {BOLD}{decision}{RESET}")
 
@@ -144,7 +144,7 @@ Event log → {DEMO_LOG}{RESET}
     approval_thread.join(timeout=2.0)
 
     # ── Audit trail ──────────────────────────────────────────────────────────
-    section("Audit trail  —  event log")
+    section("Audit trail: event log")
     from gatekeep import get_event_logger
     events = get_event_logger().read_events()
     print(f"\n  {len(events)} events in {DEMO_LOG}\n", flush=True)

@@ -14,12 +14,12 @@ Usage in an MCP server:
     # In your MCP tools/call handler:
     result = middleware.dispatch(tool_name, arguments)
 
-The middleware is a self-contained adapter — it does not depend on any
+The middleware is a self-contained adapter: it does not depend on any
 specific MCP server library; wire it into whatever MCP framework you use.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 from gatekeep.core import ContractViolationError, get_contract
 
@@ -30,7 +30,7 @@ class MCPContractMiddleware:
 
     Contract functions are looked up from the global gatekeep registry
     (populated by @contract decorators).  You can also supply handlers here
-    that have no registered contract — they pass through unchecked.
+    that have no registered contract: they pass through unchecked.
     """
 
     def __init__(self):

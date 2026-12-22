@@ -1,16 +1,47 @@
 # gatekeep
 
-**Attach enforceable rules to agent tool calls — evaluated *before* the tool executes.**
+[![CI](https://github.com/Princesso/gatekeep/actions/workflows/ci.yml/badge.svg)](https://github.com/Princesso/gatekeep/actions/workflows/ci.yml)
+[![Python versions](https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](https://github.com/Princesso/gatekeep)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
----
+**Attach enforceable rules to agent tool calls, evaluated *before* the tool executes.**
 
-## The problem
+`gatekeep` is a small Python library with zero runtime dependencies. You write rules in plain Python, attach them to tool functions with a decorator, and gatekeep checks every call before the underlying tool runs. A failing rule can block the call, route it to a human for approval, or just log it.
 
-Agent observability tools work *after the fact*: replay logs, inspect traces, audit what the agent did. By the time you see a problem, the damage is done — the file was deleted, the email was sent, the API was hit.
+## Why gatekeep
 
-`gatekeep` moves the check *before execution*. You define rules in plain Python, attach them to tool functions, and the library intercepts every call. If a rule fails, the call is blocked (or routed to a human for approval, or logged) before the underlying tool runs. Think `assert()`, but for live agent tool calls instead of static code.
+Agent observability tools work *after the fact*: replay logs, inspect traces, audit what the agent did. By the time you see a problem, the damage is done: the file was deleted, the email was sent, the API was hit.
 
----
+`gatekeep` moves the check *before execution*. Think `assert()`, but for live agent tool calls instead of static code.
+
+## Features
+
+- **Declarative contracts**: `@contract` plus `require()`, `forbid()` and `always_check()` rules written as plain Python callables.
+- **Three policies**: `block`, `ask-human` (interactive or async) and `monitor`.
+- **Async human approval**: queue calls for review, notify reviewers through the CLI or Slack, and resolve decisions in process, over HTTP or with the CLI.
+- **Approval server hardening**: decisions require `POST`, with an optional shared token for servers reachable beyond localhost.
+- **MCP middleware**: enforce contracts on Model Context Protocol tool calls.
+- **Observability**: a JSON Lines event log with `log`, `stats` and `report` CLI commands and a self-contained HTML report.
+- **No runtime dependencies**: only the Python standard library, on Python 3.9 and newer.
+
+## Installation
+
+The name `gatekeep` on PyPI belongs to an unrelated package, so install from GitHub instead:
+
+```bash
+pip install "gatekeep @ git+https://github.com/Princesso/gatekeep.git@v0.4.0"
+```
+
+Or clone the repository and install it in editable mode:
+
+```bash
+git clone https://github.com/Princesso/gatekeep.git
+cd gatekeep
+pip install -e .
+```
+
+Until the `v0.4.0` tag is published, leave off `@v0.4.0` to install from the default branch.
 
 ## Quick start
 
@@ -35,8 +66,6 @@ When an agent calls `send_email("attacker@evil.com", "secret data")`:
 
 The function body never runs. The event is logged.
 
----
-
 ## How it works
 
 ```
@@ -60,13 +89,11 @@ Agent calls tool
  Tool executes (or doesn't)
 ```
 
-- **`require(fn)`** — rule fails if `fn()` is falsy.
-- **`forbid(fn)`** — rule fails if `fn()` is truthy.
-- **`always_check(description)`** — unconditionally triggers the configured policy. Use this as the readable way to say "always ask a human before this runs." Equivalent to `forbid(lambda: True)` but far more legible.
-- Rules are plain Python callables — no DSL, no parser, no magic syntax.
+- **`require(fn)`**: the rule fails if `fn()` is falsy.
+- **`forbid(fn)`**: the rule fails if `fn()` is truthy.
+- **`always_check(description)`**: unconditionally triggers the configured policy. Use this as the readable way to say "always ask a human before this runs." Equivalent to `forbid(lambda: True)` but far more legible.
+- Rules are plain Python callables: no DSL, no parser, no magic syntax.
 - Stack as many rules as you like; they evaluate in order and short-circuit on first failure.
-
----
 
 ## Policies
 
@@ -91,11 +118,9 @@ def read_file(path):
     forbid(lambda: "/secrets/" in path)
 ```
 
----
-
 ## Ask-human: sync mode
 
-By default, `ask-human` prompts interactively at the terminal. It is safe to use in non-interactive environments — it does **not** block forever.
+By default, `ask-human` prompts interactively at the terminal. It is safe to use in non-interactive environments: it does **not** block forever.
 
 **Behavior when stdin is not a terminal:**
 
@@ -103,7 +128,7 @@ By default, `ask-human` prompts interactively at the terminal. It is safe to use
 [ASK-HUMAN] send_email(to='alice@company.com', ...)
   Rule   : always_check
   Check  : human approval required for all outbound email
-  Decision: deny (stdin is not a TTY — reason: non_tty_stdin)
+  Decision: deny (stdin is not a TTY, reason: non_tty_stdin)
 ```
 
 The denial is recorded in the event log with an explicit `reason` field:
@@ -131,9 +156,7 @@ configure_ask_human(timeout=None)
 | `timeout_decision` | `"deny"` | `"deny"` or `"approve"` |
 | `non_tty_decision` | `"deny"` | `"deny"` or `"approve"` |
 
----
-
-## Ask-human: async mode (v2.1)
+## Ask-human: async mode
 
 In production agent systems the agent shouldn't block at a terminal prompt. Async mode queues the call for external review, raises `PendingApprovalError` immediately, and lets the agent continue doing other work. When a human approves or denies, the agent wakes up and executes (or skips) the call.
 
@@ -167,7 +190,7 @@ def send_report(to, subject):
     always_check("human approval required before sending any report")
     return f"report sent to {to}"
 
-# 3. Agent calls the tool — gets PendingApprovalError immediately (does NOT block)
+# 3. Agent calls the tool and gets PendingApprovalError immediately (does NOT block)
 from gatekeep.approval import PendingApprovalError
 
 pending = None
@@ -208,7 +231,7 @@ queue.resolve(
     "approved",              # or "denied"
     resolver="cfo@company.com",
     channel="slack",
-    notes="Looks good — send it",
+    notes="Looks good, send it",
 )
 ```
 
@@ -227,6 +250,8 @@ curl http://localhost:8080/pending
 curl http://localhost:8080/status/req_abc123
 ```
 
+If the server requires a token, add `-H "Authorization: Bearer $GATEKEEP_APPROVAL_TOKEN"` to each request.
+
 **Via CLI:**
 ```bash
 python -m gatekeep pending --server http://localhost:8080
@@ -236,9 +261,9 @@ python -m gatekeep deny   req_abc123 --server http://localhost:8080 --approver a
 
 ### Notification channels
 
-When a request is queued, gatekeep notifies all configured channels. Channel failures are caught and logged to stderr — they never prevent the `PendingApprovalError` from being raised.
+When a request is queued, gatekeep notifies all configured channels. Channel failures are caught and logged to stderr; they never prevent the `PendingApprovalError` from being raised.
 
-**CLIChannel** — prints to stderr immediately:
+**CLIChannel** prints to stderr immediately:
 ```
 ════════════════════════════════════════════
   [APPROVAL PENDING]  send_report
@@ -252,7 +277,7 @@ When a request is queued, gatekeep notifies all configured channels. Channel fai
 ════════════════════════════════════════════
 ```
 
-**SlackWebhookChannel** — posts a rich message to Slack with clickable approve/deny links:
+**SlackWebhookChannel** posts a rich message to Slack with clickable approve/deny links:
 ```python
 from gatekeep.approval.channels import SlackWebhookChannel
 
@@ -262,11 +287,13 @@ channel = SlackWebhookChannel(
 )
 ```
 
-Setup: create a Slack app → enable Incoming Webhooks → add a webhook to your channel → copy the URL.
+Setup: create a Slack app, enable Incoming Webhooks, add a webhook to your channel, then copy the URL.
+
+The links open a confirmation page. The decision is only recorded when the reviewer presses the Approve or Deny button on that page.
 
 ### ApprovalServer
 
-`ApprovalServer` runs a lightweight HTTP server in a daemon thread. No external dependencies — uses stdlib `http.server`.
+`ApprovalServer` runs a lightweight HTTP server in a daemon thread. It has no external dependencies and uses stdlib `http.server`.
 
 ```python
 server = ApprovalServer(queue, host="localhost", port=8080)
@@ -283,9 +310,23 @@ with ApprovalServer(queue, port=8080) as server:
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/pending` | GET | List all pending requests as JSON |
-| `/approve/{id}` | GET, POST | Approve a request (`?approver=name` optional) |
-| `/deny/{id}` | GET, POST | Deny a request (`?approver=name` optional) |
+| `/approve/{id}` | GET | Show a confirmation page (does not approve) |
+| `/approve/{id}` | POST | Approve a request (`approver` and `notes` in the query string or a JSON body) |
+| `/deny/{id}` | GET | Show a confirmation page (does not deny) |
+| `/deny/{id}` | POST | Deny a request (`approver` and `notes` in the query string or a JSON body) |
 | `/status/{id}` | GET | Get full request metadata as JSON |
+
+**Securing the server.** Decisions are only accepted through `POST`, so link unfurling, prefetching or a stray click on a `GET` link cannot approve or deny a request. The server binds to `localhost` by default. If you expose it beyond localhost, require a token:
+
+```bash
+export GATEKEEP_APPROVAL_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+```
+
+```python
+server = ApprovalServer(queue, auth_token="...")   # or read GATEKEEP_APPROVAL_TOKEN from the environment
+```
+
+When a token is set, every request must send it as an `Authorization: Bearer <token>` header or a `?token=<token>` query parameter. The `python -m gatekeep` approval commands send the token from `GATEKEEP_APPROVAL_TOKEN` automatically. See [SECURITY.md](SECURITY.md) for more.
 
 ### Persistent approval store
 
@@ -298,7 +339,7 @@ store = LocalApprovalStore("~/.gatekeep/approvals.jsonl")
 queue = ApprovalQueue(store=store)
 ```
 
-Every status change (submit, approve, deny) is written atomically to the store file. Note: the in-process `threading.Event` is not persisted — if the process restarts, pending requests lose their event and cannot be woken. This is a known v2.1 limitation.
+Every status change (submit, approve, deny) is written atomically to the store file. Note: the in-process `threading.Event` is not persisted, so if the process restarts, pending requests lose their event and cannot be woken. This is a known limitation.
 
 ### Run the async demo
 
@@ -306,17 +347,13 @@ Every status change (submit, approve, deny) is written atomically to the store f
 python examples/async_demo.py
 ```
 
-Shows the full async flow: setup → agent calls tool → `PendingApprovalError` → agent does other work → background thread approves → `wait()` → `execute()` → audit trail.
-
----
+Shows the full async flow: setup, agent calls tool, `PendingApprovalError`, agent does other work, background thread approves, `wait()`, `execute()`, audit trail.
 
 ## Running in non-interactive environments
 
-See [Ask-human: sync mode](#ask-human-sync-mode) above for timeout/non-TTY options, or use [async mode](#ask-human-async-mode-v21) for production agent deployments where you want external approval workflows.
+See [Ask-human: sync mode](#ask-human-sync-mode) above for timeout and non-TTY options, or use [async mode](#ask-human-async-mode) for production agent deployments where you want external approval workflows.
 
----
-
-## Observability (v2.4)
+## Observability
 
 gatekeep ships a built-in log viewer so you can inspect, summarise, and report on the event log without reading raw JSONL.
 
@@ -365,7 +402,7 @@ python -m gatekeep report
 python -m gatekeep report --output my_report.html
 ```
 
-Generates a single self-contained HTML file (no CDN, no external dependencies — safe to open as `file://`). Contains:
+Generates a single self-contained HTML file (no CDN, no external dependencies, safe to open as `file://`). Contains:
 - Summary cards: total events, unique tools, block rate, avg approval time
 - Per-tool breakdown table with a colour-coded block-rate bar
 - Most-triggered rules table
@@ -410,8 +447,6 @@ with open("report.html", "w") as f:
 | `block_rate` | `float` | `blocked_total / total` |
 | `get(event_type)` | `int` | Count for any specific event type |
 
----
-
 ## MCP integration
 
 `gatekeep` ships a middleware adapter for MCP (Model Context Protocol) tool calls. Define contracts for tool names; the middleware enforces them on every `tools/call` before the handler runs.
@@ -436,24 +471,44 @@ result = mw.dispatch(tool_name, arguments)
 
 See [`examples/mcp_server.py`](examples/mcp_server.py) for a complete toy server with three tools.
 
----
+## CLI reference
+
+```
+python -m gatekeep pending [--server URL]
+python -m gatekeep approve REQUEST_ID [--server URL] [--approver NAME] [--notes TEXT]
+python -m gatekeep deny    REQUEST_ID [--server URL] [--approver NAME] [--notes TEXT]
+python -m gatekeep log     [--path PATH] [--n N] [--tool TOOL] [--event TYPE]
+python -m gatekeep stats   [--path PATH]
+python -m gatekeep report  [--path PATH] [--output FILE]
+```
+
+| Command | Description |
+|---------|-------------|
+| `pending` | List pending approvals from a running `ApprovalServer` (default `http://localhost:8080`) |
+| `approve` | Approve a pending request |
+| `deny` | Deny a pending request |
+| `log` | Show recent events as a table (default log: `~/.gatekeep/events.jsonl`) |
+| `stats` | Show aggregate stats from the event log |
+| `report` | Generate a single-file HTML report (default `gatekeep_report.html`) |
+
+Run `python -m gatekeep <command> --help` for all options. The approval commands read `GATEKEEP_APPROVAL_TOKEN` from the environment when the server requires a token.
 
 ## Run the demos
 
 ```bash
-# Clone and install (no dependencies required)
-git clone https://github.com/PLACEHOLDER/gatekeep
+git clone https://github.com/Princesso/gatekeep.git
 cd gatekeep
 pip install -e .
 
-# Sync demo — 6 scenarios, scenario 6 asks for live approval
+# Sync demo: 6 scenarios, scenario 6 asks for live approval
 python examples/demo.py
 
-# Async demo — full async approval queue flow
+# Async demo: full async approval queue flow
 python examples/async_demo.py
-```
 
----
+# Toy MCP server with three tools
+python examples/mcp_server.py
+```
 
 ## Event log
 
@@ -466,13 +521,13 @@ Every call (allowed, blocked, approved, denied, monitored, pending) appends a JS
 {"timestamp":"2024-01-01T00:00:02Z","event":"denied","tool":"send_email","call_args":{...},"reason":"non_tty_stdin"}
 ```
 
-**Async events (v2.1):**
+**Async events:**
 ```jsonl
 {"timestamp":"2024-01-01T00:00:03Z","event":"pending","tool":"send_report","call_args":{"to":"cto@company.com","subject":"Q4 numbers"},"rule_type":"always_check","rule_desc":"human approval required"}
 {"timestamp":"2024-01-01T00:01:15Z","event":"approved","tool":"send_report","call_args":{"to":"cto@company.com","subject":"Q4 numbers"},"approver":"cfo@company.com","channel":"slack","rule_type":"always_check","rule_desc":"human approval required"}
 ```
 
-New fields in v2.1:
+Async and rule fields:
 
 | Field | When present | Description |
 |-------|-------------|-------------|
@@ -488,8 +543,6 @@ Customize the log path:
 from gatekeep import configure_logger
 configure_logger(log_path="/var/log/myapp/contracts.jsonl")
 ```
-
----
 
 ## Project structure
 
@@ -528,27 +581,29 @@ tests/
 └── test_viewer.py
 ```
 
----
-
-## What this is NOT (planned for later)
+## Limitations and planned work
 
 These are deliberate exclusions, not oversights:
 
-- **Multi-agent contract sharing** — single-agent / single-process scope for now.
-- **Hosted dashboard** — the CLI log viewer and HTML report (`python -m gatekeep log/stats/report`) are built. A live hosted web dashboard is still out of scope.
-- **LangChain / LangGraph adapters** — MCP only in v2.1; LangChain wrapper planned for v2.3.
-- **TypeScript port** — Python only.
-- **Custom rule DSL** — lambdas and named functions only.
-- **Cross-process event wakeup** — if a process restarts with pending async approvals, `wait()` cannot be resumed. Resolving via HTTP still writes to the store but the in-process event is lost.
-
----
+- **Multi-agent contract sharing**: single-agent / single-process scope for now.
+- **Hosted dashboard**: the CLI log viewer and HTML report (`python -m gatekeep log/stats/report`) are built. A live hosted web dashboard is still out of scope.
+- **LangChain / LangGraph adapters**: MCP only for now.
+- **TypeScript port**: Python only.
+- **Custom rule DSL**: lambdas and named functions only.
+- **Cross-process event wakeup**: if a process restarts with pending async approvals, `wait()` cannot be resumed. Resolving via HTTP still writes to the store but the in-process event is lost.
 
 ## Python compatibility
 
-Requires Python ≥ 3.9. Tested on Python 3.9.6. No runtime dependencies.
+Requires Python 3.9 or newer. CI tests Python 3.9, 3.10, 3.11, 3.12 and 3.13. No runtime dependencies.
 
----
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, how to run the tests and lint, and the pull request workflow. Issues labelled [good first issue](https://github.com/Princesso/gatekeep/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good place to start. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+To report a security vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 
-MIT
+[MIT](LICENSE) (c) Oluebube Princess Egbuna

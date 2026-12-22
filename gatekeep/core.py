@@ -7,7 +7,7 @@ Design notes:
   or under monitor policy without re-triggering the checks.
 - @contract registers the wrapped function by name in _registry so MCP middleware
   can look it up without needing a direct import reference.
-- always_check() is sugar for forbid(lambda: True) — the idiomatic way to say
+- always_check() is sugar for forbid(lambda: True): the idiomatic way to say
   "always trigger the configured policy for this call."
 """
 from __future__ import annotations

@@ -9,8 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from gatekeep import configure_logger, contract, forbid, get_event_logger, require, ContractViolationError
-from gatekeep.storage import LocalFileBackend
+from gatekeep import configure_logger, contract, forbid, require, ContractViolationError
 
 
 def _make_logger(tmp_path):
@@ -95,7 +94,7 @@ def test_jsonlines_format(tmp_path):
     fmt_tool_abc(1)
 
     with open(path) as f:
-        lines = [l.strip() for l in f if l.strip()]
+        lines = [line.strip() for line in f if line.strip()]
 
     for line in lines:
         obj = json.loads(line)
@@ -131,7 +130,7 @@ def test_non_tty_denial_logged(tmp_path):
         from gatekeep import always_check
         always_check("needs approval")
 
-    # stdin won't be a tty in test runner — denial should be automatic
+    # stdin won't be a tty in test runner: denial should be automatic
     with pytest.raises(ContractViolationError):
         guarded_tool_abc(1)
 
@@ -141,3 +140,15 @@ def test_non_tty_denial_logged(tmp_path):
     ev = denied[-1]
     assert "reason" in ev
     assert "non_tty" in ev["reason"] or "timeout" in ev["reason"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions only")
+def test_new_event_log_is_owner_only(tmp_path):
+    import stat
+
+    from gatekeep.storage import LocalFileBackend
+
+    backend = LocalFileBackend(tmp_path / "logs" / "events.jsonl")
+    backend.append_event({"event": "allowed"})
+    mode = stat.S_IMODE(os.stat(backend.log_path).st_mode)
+    assert mode == 0o600

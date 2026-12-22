@@ -1,5 +1,5 @@
 """
-CLIChannel — prints approval requests to stderr with instructions.
+CLIChannel: prints approval requests to stderr with instructions.
 
 When an ApprovalServer is running, shows curl commands pointing at it.
 Otherwise, shows the python -m gatekeep CLI commands.

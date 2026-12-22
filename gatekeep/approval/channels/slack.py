@@ -1,5 +1,5 @@
 """
-SlackWebhookChannel — outbound Slack notification via incoming webhook.
+SlackWebhookChannel: outbound Slack notification via incoming webhook.
 
 Uses only stdlib (urllib.request).  Zero external dependencies.
 
