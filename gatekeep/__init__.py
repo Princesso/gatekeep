@@ -10,13 +10,13 @@ Quick start::
         require(lambda: to.endswith("@company.com"))
         always_check("human approval required for all outbound email")
 
-Observability (v2.4)::
+Observability::
 
     python -m gatekeep log     [--path PATH] [--n 100] [--tool TOOL]
     python -m gatekeep stats   [--path PATH]
     python -m gatekeep report  [--path PATH] [--output report.html]
 
-Async approval (v2.1)::
+Async approval::
 
     from gatekeep.approval import ApprovalQueue, ApprovalServer
     from gatekeep.approval.channels import CLIChannel

@@ -1,5 +1,5 @@
 """
-v2.4 observability: log viewer, aggregate stats, HTML report.
+Observability: log viewer, aggregate stats, HTML report.
 
 All data comes from the JSON Lines event log: no separate state.
 
@@ -492,7 +492,7 @@ def render_html(events: List[dict], stats: EventStats) -> str:
 <body>
 <h1>gatekeep: Event Log Report</h1>
 <div class="meta">Generated {generated_at} &nbsp;·&nbsp; {stats.total} events
-  &nbsp;·&nbsp; {first} → {last}</div>
+  &nbsp;·&nbsp; {_he(first)} → {_he(last)}</div>
 
 <section>
   <h2>Summary</h2>

@@ -8,3 +8,6 @@ build/
 .ruff_cache/
 *.jsonl
 .DS_Store
+.env
+.env.*
+!.env.example

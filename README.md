@@ -49,7 +49,6 @@ cd gatekeep
 pip install -e .
 ```
 
-Until the `v0.4.0` tag is published, leave off `@v0.4.0` to install from the `main` branch.
 
 ## Quick start
 

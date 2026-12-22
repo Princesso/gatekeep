@@ -1,5 +1,5 @@
 """
-gatekeep v2.1: async approval queue demo
+gatekeep: async approval queue demo
 
 Shows the full async flow:
   1. Configure ask-human with mode="async" + CLIChannel + ApprovalServer
@@ -73,7 +73,7 @@ def run_demo() -> None:
         server_base_url=server.base_url(),
     )
 
-    section("gatekeep v2.1: async approval demo")
+    section("gatekeep: async approval demo")
     print(f"""
 {DIM}Async mode: the agent receives PendingApprovalError immediately and can
 continue other work.  Approval arrives via queue.resolve(), or via the
