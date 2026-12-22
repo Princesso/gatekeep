@@ -3,9 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-# NOTE: "gatekeep" is the confirmed package name.
 name = "gatekeep"
-version = "0.2.0"
+version = "0.4.0"
 description = "Declarative runtime contracts for agent tool calls — intercept before execution, not after."
 readme = "README.md"
 license = { text = "MIT" }
@@ -32,8 +31,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/PLACEHOLDER/gatekeep"
-"Bug Tracker" = "https://github.com/PLACEHOLDER/gatekeep/issues"
+Homepage = "https://github.com/Princesso/gatekeep"
+"Bug Tracker" = "https://github.com/Princesso/gatekeep/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["gatekeep"]
