@@ -40,3 +40,8 @@ packages = ["gatekeep"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
+
+[tool.ruff.lint]
+# Default pyflakes and pycodestyle error checks. Broader rule sets can be
+# enabled later once the existing findings are cleaned up.
+select = ["E4", "E7", "E9", "F", "W"]
