@@ -34,5 +34,6 @@ First public open-source release.
 
 - The package version is now `0.4.0` in both `pyproject.toml` and `gatekeep/__init__.py`.
 - Project URLs point to `https://github.com/Princesso/gatekeep`.
+- The distribution name is `gatekeep-contracts`, because `gatekeep` on PyPI belongs to an unrelated package. The import name stays `gatekeep`.
 
 [0.4.0]: https://github.com/Princesso/gatekeep/releases/tag/v0.4.0
