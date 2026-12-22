@@ -477,3 +477,19 @@ def test_cmd_report_empty_returns_nonzero(tmp_path, capsys):
     args = argparse.Namespace(path=str(tmp_path / "none.jsonl"), output=str(tmp_path / "r.html"))
     rc = cmd_report(args)
     assert rc != 0
+
+
+def test_render_html_escapes_single_quotes_in_attributes():
+    from gatekeep.viewer import compute_stats, render_html
+
+    events = [
+        {
+            "timestamp": "2026-01-01T00:00:00Z",
+            "event": "blocked",
+            "tool": "x' onmouseover='alert(1)",
+            "call_args": {},
+        }
+    ]
+    html = render_html(events, compute_stats(events))
+    assert "onmouseover='" not in html
+    assert "&#x27;" in html
