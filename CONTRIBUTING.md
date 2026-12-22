@@ -4,6 +4,8 @@ Thanks for your interest in contributing. Bug reports, documentation fixes, new 
 
 By participating in this project you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+Project direction and community roles are described in the [roadmap](ROADMAP.md), [governance](GOVERNANCE.md) and [maintainers](MAINTAINERS.md) documents.
+
 ## Ways to contribute
 
 - Report bugs or suggest features by [opening an issue](https://github.com/Princesso/gatekeep/issues/new/choose).
@@ -74,6 +76,34 @@ This project uses small commits with [Conventional Commits](https://www.conventi
 - `docs: explain GATEKEEP_APPROVAL_TOKEN in the README`
 
 Common types are `feat`, `fix`, `docs`, `test`, `style`, `refactor`, `chore` and `ci`.
+
+## Developer Certificate of Origin (DCO)
+
+Every commit in a pull request must be signed off under the [Developer Certificate of Origin 1.1](https://developercertificate.org/). By signing off, you certify that you wrote the change or otherwise have the right to submit it under the project's MIT License.
+
+Add a sign-off by committing with the `-s` flag:
+
+```bash
+git commit -s -m "fix(approval): reject decisions for unknown request ids"
+```
+
+This adds a trailer to the commit message with your name and email address:
+
+```
+Signed-off-by: Your Name <your.email@example.com>
+```
+
+Use the name and email you want recorded in the project history. If you forgot to sign off, you can fix existing commits:
+
+```bash
+# Sign off the most recent commit
+git commit --amend -s --no-edit
+
+# Sign off every commit on your branch since it diverged from main
+git rebase --signoff main
+```
+
+A DCO check runs on every pull request and lists any commits that are missing a valid `Signed-off-by` line.
 
 ## Style guidelines
 
