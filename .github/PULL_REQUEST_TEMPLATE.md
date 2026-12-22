@@ -14,7 +14,7 @@ Closes #
 
 ## Checklist
 
-- [ ] I read [CONTRIBUTING.md](../CONTRIBUTING.md).
+- [ ] I read [CONTRIBUTING.md](https://github.com/Princesso/gatekeep/blob/main/CONTRIBUTING.md).
 - [ ] `python -m pytest` passes locally.
 - [ ] `ruff check .` reports no issues.
 - [ ] I added or updated tests for behaviour changes.
