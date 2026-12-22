@@ -611,6 +611,8 @@ To report a security vulnerability, follow [SECURITY.md](SECURITY.md) instead of
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
+See [ROADMAP.md](ROADMAP.md) for planned work over the next 6 to 12 months, [GOVERNANCE.md](GOVERNANCE.md) for how the project is governed, and [MAINTAINERS.md](MAINTAINERS.md) for the current maintainers.
+
 ## License
 
 [MIT](LICENSE) (c) Oluebube Princess Egbuna
