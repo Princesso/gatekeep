@@ -1,7 +1,7 @@
 """
 v2.4 observability: log viewer, aggregate stats, HTML report.
 
-All data comes from the JSON Lines event log — no separate state.
+All data comes from the JSON Lines event log: no separate state.
 
 Public API
 ----------
@@ -262,8 +262,8 @@ def render_stats_cli(stats: EventStats, tty: Optional[bool] = None) -> str:
 
     # ── summary ──────────────────────────────────────────────────────────────
     header("Summary")
-    first = stats.time_range[0] or "—"
-    last  = stats.time_range[1] or "—"
+    first = stats.time_range[0] or "-"
+    last  = stats.time_range[1] or "-"
     lines.append(f"  Total events : {stats.total}")
     lines.append(f"  Time range   : {first[:19]}  →  {last[:19]}")
 
@@ -322,12 +322,12 @@ def render_html(events: List[dict], stats: EventStats) -> str:
     last  = (stats.time_range[1] or "")[:19]
 
     total_blocked = sum(ts.blocked_total for ts in stats.per_tool.values())
-    overall_rate = f"{total_blocked / stats.total:.1%}" if stats.total else "—"
+    overall_rate = f"{total_blocked / stats.total:.1%}" if stats.total else "-"
 
     if stats.approval_times:
         avg_t = f"{sum(stats.approval_times) / len(stats.approval_times):.1f}s"
     else:
-        avg_t = "—"
+        avg_t = "-"
 
     # ── summary cards ────────────────────────────────────────────────────────
     cards_html = _summary_cards(stats, total_blocked, overall_rate, avg_t)
@@ -427,7 +427,7 @@ def render_html(events: List[dict], stats: EventStats) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>gatekeep — Event Log Report</title>
+<title>gatekeep: Event Log Report</title>
 <style>
   :root {{
     --bg: #0f172a; --bg2: #1e293b; --bg3: #334155;
@@ -490,7 +490,7 @@ def render_html(events: List[dict], stats: EventStats) -> str:
 </style>
 </head>
 <body>
-<h1>gatekeep — Event Log Report</h1>
+<h1>gatekeep: Event Log Report</h1>
 <div class="meta">Generated {generated_at} &nbsp;·&nbsp; {stats.total} events
   &nbsp;·&nbsp; {first} → {last}</div>
 
