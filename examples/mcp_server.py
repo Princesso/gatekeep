@@ -43,8 +43,13 @@ def shell_execute(command: str):
 @contract(policy="block")
 def write_file(path: str, content: str):
     """Require that the target path is inside the sandbox directory."""
+    def _inside_sandbox() -> bool:
+        target = os.path.realpath(path)
+        sandbox = os.path.realpath(SANDBOX_DIR)
+        return target == sandbox or target.startswith(sandbox + os.sep)
+
     require(
-        lambda: os.path.abspath(path).startswith(os.path.abspath(SANDBOX_DIR)),
+        _inside_sandbox,
         description=f"path must be inside sandbox '{SANDBOX_DIR}', got '{path}'",
     )
 
