@@ -26,7 +26,7 @@ open(DEMO_LOG, "w").close()
 configure_logger(log_path=DEMO_LOG)
 
 # Import the pre-built toy MCP server (loads contracts into registry as a side effect)
-from examples.mcp_server import build_middleware
+from examples.mcp_server import build_middleware  # noqa: E402
 
 RESET  = "\033[0m"
 BOLD   = "\033[1m"
