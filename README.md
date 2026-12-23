@@ -40,7 +40,7 @@ pip install gatekeep-contracts
 To install a specific release from GitHub instead:
 
 ```bash
-pip install "gatekeep-contracts @ git+https://github.com/Princesso/gatekeep.git@v0.4.0"
+pip install "gatekeep-contracts @ git+https://github.com/Princesso/gatekeep.git@v0.4.1"
 ```
 
 Or clone the repository and install it in editable mode:
