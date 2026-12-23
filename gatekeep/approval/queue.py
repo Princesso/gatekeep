@@ -20,6 +20,7 @@ This is a known limitation of the in-process design.
 """
 from __future__ import annotations
 
+import copy
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -79,8 +80,27 @@ class ApprovalRequest:
 # _PendingEntry: in-process, never serialised
 # ---------------------------------------------------------------------------
 
+class ApprovalAlreadyExecutedError(RuntimeError):
+    """Raised when PendingApprovalError.execute() is called more than once."""
+
+
+def _snapshot(value: Any, what: str) -> Any:
+    """
+    Deep copy call arguments so later mutation by the caller cannot change
+    what an approved call runs with.
+    """
+    try:
+        return copy.deepcopy(value)
+    except Exception as exc:  # deepcopy can fail for many reasons
+        raise TypeError(
+            f"gatekeep could not copy the {what} of a call queued for approval "
+            f"({type(exc).__name__}: {exc}). Arguments of calls that need human "
+            "approval must support copy.deepcopy."
+        ) from exc
+
+
 class _PendingEntry:
-    __slots__ = ("request", "wrapper", "args", "kwargs", "_event", "_decision")
+    __slots__ = ("request", "wrapper", "args", "kwargs", "_event", "_decision", "_executed")
 
     def __init__(
         self,
@@ -95,6 +115,14 @@ class _PendingEntry:
         self.kwargs = kwargs
         self._event: threading.Event = threading.Event()
         self._decision: Optional[str] = None
+        self._executed: bool = False
+
+    def consume(self) -> bool:
+        """Mark the approved call as executed. Returns False if already consumed."""
+        if self._executed:
+            return False
+        self._executed = True
+        return True
 
     def resolve(self, decision: str) -> None:
         self._decision = decision
@@ -152,13 +180,28 @@ class PendingApprovalError(Exception):
 
     def execute(self) -> Any:
         """
-        Execute the original call with all contract checks bypassed.
+        Execute the original call with this contract's own checks bypassed.
         Only valid after wait() returns 'approved'.
+
+        Each approval can be executed once.  The arguments are the snapshot
+        taken when the call was queued, so changing the original objects after
+        submission does not change what runs.
+
+        Raises:
+            ValueError: the request is not approved.
+            ApprovalAlreadyExecutedError: this approval was already executed.
         """
         if self._entry._decision != "approved":
             raise ValueError(
                 f"Cannot execute: request {self.request_id} is not approved "
                 f"(status: {self._entry._decision!r})"
+            )
+        with self._queue._lock:
+            consumed = self._entry.consume()
+        if not consumed:
+            raise ApprovalAlreadyExecutedError(
+                f"Cannot execute: request {self.request_id} has already been executed. "
+                "Each approval can be used once."
             )
         return self._entry.wrapper.execute_bypass(*self._entry.args, **self._entry.kwargs)
 
@@ -195,6 +238,9 @@ class ApprovalQueue:
         """
         Submit a pending call. Returns a PendingApprovalError to be raised
         by the caller (the async policy handler).
+
+        args and kwargs are deep copied here, so mutating them after the call
+        was queued cannot change what runs once the call is approved.
         """
         request_id = _new_id()
         request = ApprovalRequest(
@@ -205,7 +251,12 @@ class ApprovalQueue:
             rule_desc=violation.description,
             created_at=_now(),
         )
-        entry = _PendingEntry(request, wrapper, args, kwargs)
+        entry = _PendingEntry(
+            request,
+            wrapper,
+            _snapshot(tuple(args), "positional arguments"),
+            _snapshot(dict(kwargs), "keyword arguments"),
+        )
 
         with self._lock:
             self._entries[request_id] = entry

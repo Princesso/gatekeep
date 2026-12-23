@@ -244,3 +244,110 @@ def test_execute_after_denial_raises(tmp_path):
     q.resolve(e.request_id, "denied")
     with pytest.raises(ValueError, match="not approved"):
         e.execute()
+
+
+# ---------------------------------------------------------------------------
+# execute() is single use
+# ---------------------------------------------------------------------------
+
+def test_execute_twice_after_one_approval_raises(tmp_path):
+    from gatekeep.approval.queue import ApprovalAlreadyExecutedError
+
+    runs = []
+    configure_ask_human(mode="async", queue=(q := _make_queue()), channels=[])
+
+    @contract(policy="ask-human")
+    def replay_guarded_tool(x):
+        always_check("manual review required")
+        runs.append(x)
+        return x
+
+    with pytest.raises(PendingApprovalError) as exc_info:
+        replay_guarded_tool(1)
+    pending = exc_info.value
+    q.resolve(pending.request_id, "approved", resolver="tester")
+
+    assert pending.execute() == 1
+    with pytest.raises(ApprovalAlreadyExecutedError, match="already been executed"):
+        pending.execute()
+    assert runs == [1]
+
+
+def test_concurrent_execute_runs_tool_once(tmp_path):
+    from gatekeep.approval.queue import ApprovalAlreadyExecutedError
+
+    runs = []
+    q = _make_queue()
+    configure_ask_human(mode="async", queue=q, channels=[])
+
+    @contract(policy="ask-human")
+    def concurrent_guarded_tool(x):
+        always_check("manual review required")
+        runs.append(x)
+        return x
+
+    with pytest.raises(PendingApprovalError) as exc_info:
+        concurrent_guarded_tool(1)
+    pending = exc_info.value
+    q.resolve(pending.request_id, "approved")
+
+    outcomes = []
+
+    def run():
+        try:
+            pending.execute()
+            outcomes.append("ran")
+        except ApprovalAlreadyExecutedError:
+            outcomes.append("rejected")
+
+    threads = [threading.Thread(target=run) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert outcomes.count("ran") == 1
+    assert runs == [1]
+
+
+# ---------------------------------------------------------------------------
+# Arguments are snapshotted at submit time
+# ---------------------------------------------------------------------------
+
+def test_mutating_arguments_after_approval_does_not_change_execution(tmp_path):
+    seen = []
+    q = _make_queue()
+    configure_ask_human(mode="async", queue=q, channels=[])
+
+    @contract(policy="ask-human")
+    def snapshot_tool(paths, options):
+        always_check("manual review required")
+        seen.append((list(paths), dict(options)))
+        return "done"
+
+    paths = ["/tmp/a"]
+    options = {"force": False}
+    with pytest.raises(PendingApprovalError) as exc_info:
+        snapshot_tool(paths, options=options)
+    pending = exc_info.value
+
+    paths.append("/etc/passwd")
+    options["force"] = True
+    q.resolve(pending.request_id, "approved")
+    paths.append("/root/.ssh")
+
+    assert pending.execute() == "done"
+    assert seen == [(["/tmp/a"], {"force": False})]
+
+
+def test_uncopyable_arguments_raise_clear_error(tmp_path):
+    q = _make_queue()
+    configure_ask_human(mode="async", queue=q, channels=[])
+
+    @contract(policy="ask-human")
+    def uncopyable_tool(lock):
+        always_check("manual review required")
+        return lock
+
+    with pytest.raises(TypeError, match="could not copy"):
+        uncopyable_tool(threading.Lock())
+    assert q.get_pending() == []

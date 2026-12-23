@@ -27,6 +27,7 @@ Quick start::
             result = e.execute()
 """
 from gatekeep.approval.queue import (
+    ApprovalAlreadyExecutedError,
     ApprovalQueue,
     ApprovalRequest,
     PendingApprovalError,
@@ -35,6 +36,7 @@ from gatekeep.approval.server import ApprovalServer
 from gatekeep.approval.store import LocalApprovalStore
 
 __all__ = [
+    "ApprovalAlreadyExecutedError",
     "ApprovalQueue",
     "ApprovalRequest",
     "PendingApprovalError",
