@@ -8,7 +8,6 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from gatekeep import contract, forbid, require, always_check, ContractViolationError
-from gatekeep.core import _ContractViolation
 
 
 # ---------------------------------------------------------------------------
@@ -20,9 +19,9 @@ def test_require_passes_when_truthy():
 
 
 def test_require_raises_on_falsy():
-    with pytest.raises(_ContractViolation) as exc_info:
+    with pytest.raises(ContractViolationError) as exc_info:
         require(lambda: False)
-    assert exc_info.value.rule_type == "require"
+    assert exc_info.value.rule_type == "misuse"
 
 
 def test_forbid_passes_when_falsy():
@@ -30,19 +29,19 @@ def test_forbid_passes_when_falsy():
 
 
 def test_forbid_raises_on_truthy():
-    with pytest.raises(_ContractViolation) as exc_info:
+    with pytest.raises(ContractViolationError) as exc_info:
         forbid(lambda: True)
-    assert exc_info.value.rule_type == "forbid"
+    assert exc_info.value.rule_type == "misuse"
 
 
 def test_require_description():
-    with pytest.raises(_ContractViolation) as exc_info:
+    with pytest.raises(ContractViolationError) as exc_info:
         require(lambda: False, description="value must be positive")
     assert "value must be positive" in exc_info.value.description
 
 
 def test_forbid_description():
-    with pytest.raises(_ContractViolation) as exc_info:
+    with pytest.raises(ContractViolationError) as exc_info:
         forbid(lambda: True, description="admin action is forbidden")
     assert "admin action is forbidden" in exc_info.value.description
 
@@ -52,14 +51,14 @@ def test_forbid_description():
 # ---------------------------------------------------------------------------
 
 def test_always_check_raises():
-    with pytest.raises(_ContractViolation) as exc_info:
+    with pytest.raises(ContractViolationError) as exc_info:
         always_check("approval required")
-    assert exc_info.value.rule_type == "always_check"
+    assert exc_info.value.rule_type == "misuse"
     assert "approval required" in exc_info.value.description
 
 
 def test_always_check_default_description():
-    with pytest.raises(_ContractViolation) as exc_info:
+    with pytest.raises(ContractViolationError) as exc_info:
         always_check()
     assert "manual review required" in exc_info.value.description
 
@@ -80,15 +79,18 @@ def test_always_check_via_contract_policy(tmp_path):
 
 def test_always_check_is_skipped_in_bypass(tmp_path):
     from gatekeep import configure_logger
-    from gatekeep.core import _local
     configure_logger(log_path=str(tmp_path / "events.jsonl"))
 
-    old = getattr(_local, "bypass_checks", False)
-    _local.bypass_checks = True
-    try:
-        always_check("this should be skipped")  # should NOT raise
-    finally:
-        _local.bypass_checks = old
+    calls = []
+
+    @contract(policy="monitor")
+    def monitored_tool(x):
+        always_check("this should be skipped")  # logged, but does not stop the call
+        calls.append(x)
+        return x
+
+    assert monitored_tool(7) == 7
+    assert calls == [7]
 
 
 # ---------------------------------------------------------------------------
@@ -264,3 +266,142 @@ def test_stacked_rules_first_failure_wins(tmp_path):
         stacked(-1)
 
     assert checks_run == [1]
+
+
+# ---------------------------------------------------------------------------
+# Rule helpers used outside @contract
+# ---------------------------------------------------------------------------
+
+def test_rule_helpers_outside_contract_raise_public_error():
+    for call in (
+        lambda: require(lambda: False),
+        lambda: forbid(lambda: True),
+        lambda: always_check("review"),
+    ):
+        with pytest.raises(ContractViolationError) as exc_info:
+            call()
+        assert exc_info.value.rule_type == "misuse"
+        assert "@contract" in str(exc_info.value)
+        assert not type(exc_info.value).__name__.startswith("_")
+
+
+def test_rule_helper_misuse_is_not_swallowed_by_contract():
+    """A misuse error raised by a helper must not be treated as a rule signal."""
+    def helper():
+        require(lambda: False)
+
+    with pytest.raises(ContractViolationError):
+        helper()
+
+
+# ---------------------------------------------------------------------------
+# Nested contracts and scoped bypass
+# ---------------------------------------------------------------------------
+
+def _nested_tools(outer_policy, calls):
+    @contract(policy="block")
+    def nested_inner_delete(path):
+        forbid(lambda: path.startswith("/etc"), description="protected path")
+        calls.append(("inner", path))
+        return f"deleted {path}"
+
+    @contract(policy=outer_policy)
+    def nested_outer_cleanup(paths):
+        always_check("cleanup needs approval")
+        return [nested_inner_delete(p) for p in paths]
+
+    return nested_outer_cleanup, nested_inner_delete
+
+
+def test_monitor_outer_does_not_bypass_inner_contract(tmp_path):
+    from gatekeep import configure_logger
+    configure_logger(log_path=str(tmp_path / "events.jsonl"))
+    calls = []
+    outer, _ = _nested_tools("monitor", calls)
+
+    with pytest.raises(ContractViolationError) as exc_info:
+        outer(["/tmp/a", "/etc/passwd"])
+    assert exc_info.value.tool_name == "nested_inner_delete"
+    assert ("inner", "/etc/passwd") not in calls
+
+
+def test_approved_outer_does_not_bypass_inner_contract(tmp_path, monkeypatch):
+    from gatekeep import configure_logger
+    from gatekeep.policies import configure_ask_human
+    configure_logger(log_path=str(tmp_path / "events.jsonl"))
+    configure_ask_human(timeout=None)
+    calls = []
+    outer, _ = _nested_tools("ask-human", calls)
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("gatekeep.policies._read_with_timeout", lambda prompt, timeout: "y")
+
+    # Safe inner calls are approved along with the outer call and run.
+    assert outer(["/tmp/a"]) == ["deleted /tmp/a"]
+
+    # The inner contract still blocks a protected path after outer approval.
+    with pytest.raises(ContractViolationError) as exc_info:
+        outer(["/etc/passwd"])
+    assert exc_info.value.tool_name == "nested_inner_delete"
+    assert ("inner", "/etc/passwd") not in calls
+
+
+def test_async_approved_outer_does_not_bypass_inner_contract(tmp_path):
+    from gatekeep import configure_logger, PendingApprovalError
+    from gatekeep.approval import ApprovalQueue
+    from gatekeep.policies import configure_ask_human, reset_ask_human_config
+    configure_logger(log_path=str(tmp_path / "events.jsonl"))
+    queue = ApprovalQueue()
+    configure_ask_human(mode="async", queue=queue)
+    calls = []
+    outer, _ = _nested_tools("ask-human", calls)
+    try:
+        with pytest.raises(PendingApprovalError) as exc_info:
+            outer(["/etc/passwd"])
+        pending = exc_info.value
+        queue.resolve(pending.request_id, "approved", resolver="tester")
+        assert pending.wait(timeout=1) == "approved"
+        with pytest.raises(ContractViolationError) as inner_exc:
+            pending.execute()
+        assert inner_exc.value.tool_name == "nested_inner_delete"
+        assert ("inner", "/etc/passwd") not in calls
+    finally:
+        reset_ask_human_config()
+
+
+def test_bypass_does_not_leak_after_monitored_call(tmp_path):
+    from gatekeep import configure_logger
+    configure_logger(log_path=str(tmp_path / "events.jsonl"))
+
+    @contract(policy="monitor")
+    def nested_monitored(x):
+        always_check("logged")
+        return x
+
+    @contract(policy="block")
+    def nested_blocked_after(x):
+        forbid(lambda: True, description="always blocked")
+        return x
+
+    nested_monitored(1)
+    with pytest.raises(ContractViolationError):
+        nested_blocked_after(1)
+
+
+def test_duplicate_contract_name_warns(tmp_path):
+    from gatekeep import configure_logger
+    from gatekeep.core import get_contract
+    configure_logger(log_path=str(tmp_path / "events.jsonl"))
+
+    @contract(policy="block")
+    def duplicate_tool_xyz(x):
+        return x
+
+    first = get_contract("duplicate_tool_xyz")
+
+    with pytest.warns(UserWarning, match="already registered"):
+        @contract(policy="block")
+        def duplicate_tool_xyz(x):  # noqa: F811
+            return x * 2
+
+    assert get_contract("duplicate_tool_xyz") is not first

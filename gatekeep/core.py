@@ -3,10 +3,13 @@ Core machinery: require(), forbid(), always_check(), and the @contract decorator
 
 Design notes:
 - require/forbid evaluate their lambdas eagerly and raise _ContractViolation on failure.
-- Thread-local bypass flag lets the policy layer re-run a function after human approval
-  or under monitor policy without re-triggering the checks.
+- A thread-local bypass set lets the policy layer re-run one approved function after
+  human approval or under monitor policy without re-triggering its own checks.
+  The bypass is scoped to that one contract: contracts called from inside the
+  approved function are still checked.
 - @contract registers the wrapped function by name in _registry so MCP middleware
-  can look it up without needing a direct import reference.
+  can look it up without needing a direct import reference. Re-registering a name
+  emits a warning.
 - always_check() is sugar for forbid(lambda: True): the idiomatic way to say
   "always trigger the configured policy for this call."
 """
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 import inspect
 import threading
+import warnings
 from functools import wraps
 from typing import Any, Callable, Dict, Optional
 
@@ -24,7 +28,7 @@ _registry: Dict[str, "ContractWrapper"] = {}
 
 
 class _ContractViolation(Exception):
-    """Internal signal raised by require/forbid; never escapes the decorator."""
+    """Internal signal raised by require/forbid inside a contract."""
     def __init__(self, rule_type: str, fn: Callable, description: str):
         self.rule_type = rule_type
         self.fn = fn
@@ -44,8 +48,51 @@ class ContractViolationError(Exception):
         )
 
 
+def _stack() -> list:
+    """Stack of contracts currently being evaluated on this thread."""
+    stack = getattr(_local, "stack", None)
+    if stack is None:
+        stack = []
+        _local.stack = stack
+    return stack
+
+
+def _bypassed() -> set:
+    """Contracts whose own checks are currently bypassed on this thread."""
+    bypassed = getattr(_local, "bypassed", None)
+    if bypassed is None:
+        bypassed = set()
+        _local.bypassed = bypassed
+    return bypassed
+
+
 def _bypass_active() -> bool:
-    return getattr(_local, "bypass_checks", False)
+    """
+    True only when the innermost contract on this thread is being re-run after
+    approval or under monitor policy.  A contract called from inside another
+    contract's body is a different entry on the stack, so it is never bypassed
+    by the outer approval.
+    """
+    stack = _stack()
+    return bool(stack) and stack[-1] in _bypassed()
+
+
+def _raise_violation(rule_type: str, fn: Callable, description: str) -> None:
+    """
+    Raise the internal violation signal inside a contract, or a public
+    ContractViolationError when a rule helper is misused outside @contract.
+    """
+    if not _stack():
+        raise ContractViolationError(
+            rule_type="misuse",
+            description=(
+                f"{rule_type}() failed outside a contract: {description}. "
+                "Rule helpers can only enforce policy inside a function decorated with @contract"
+            ),
+            tool_name="<no contract>",
+            call_args={},
+        )
+    raise _ContractViolation(rule_type, fn, description)
 
 
 def require(fn: Callable, description: Optional[str] = None) -> None:
@@ -55,7 +102,7 @@ def require(fn: Callable, description: Optional[str] = None) -> None:
     result = fn()
     if not result:
         desc = description or _describe(fn)
-        raise _ContractViolation("require", fn, desc)
+        _raise_violation("require", fn, desc)
 
 
 def forbid(fn: Callable, description: Optional[str] = None) -> None:
@@ -65,7 +112,7 @@ def forbid(fn: Callable, description: Optional[str] = None) -> None:
     result = fn()
     if result:
         desc = description or _describe(fn)
-        raise _ContractViolation("forbid", fn, desc)
+        _raise_violation("forbid", fn, desc)
 
 
 def always_check(description: str = "manual review required") -> None:
@@ -84,7 +131,7 @@ def always_check(description: str = "manual review required") -> None:
     """
     if _bypass_active():
         return
-    raise _ContractViolation("always_check", lambda: True, description)
+    _raise_violation("always_check", lambda: True, description)
 
 
 def _describe(fn: Callable) -> str:
@@ -116,30 +163,51 @@ class ContractWrapper:
         """
         from gatekeep.policies import apply_policy
 
+        bypassed = _bypassed()
+        if self in bypassed:
+            # Re-entry into a contract that is being re-run after approval
+            # (for example a recursive call).  Enforce its checks again.
+            bypassed.discard(self)
+
         call_args = _build_call_args(self.func, args, kwargs)
 
+        stack = _stack()
+        stack.append(self)
         try:
-            result = self.func(*args, **kwargs)
+            try:
+                result = self.func(*args, **kwargs)
+            except _ContractViolation as v:
+                return apply_policy(
+                    policy=self.policy,
+                    violation=v,
+                    wrapper=self,
+                    args=args,
+                    kwargs=kwargs,
+                    call_args=call_args,
+                )
             self.event_logger.log("allowed", self.name, call_args)
             return result
-        except _ContractViolation as v:
-            return apply_policy(
-                policy=self.policy,
-                violation=v,
-                wrapper=self,
-                args=args,
-                kwargs=kwargs,
-                call_args=call_args,
-            )
+        finally:
+            stack.pop()
 
     def execute_bypass(self, *args, **kwargs) -> Any:
-        """Re-run the wrapped function with all contract checks disabled."""
-        old = getattr(_local, "bypass_checks", False)
-        _local.bypass_checks = True
+        """
+        Re-run the wrapped function with this contract's own checks disabled.
+
+        The bypass applies only to this contract.  Any other contract called
+        from inside the function body is checked as usual.
+        """
+        bypassed = _bypassed()
+        already = self in bypassed
+        bypassed.add(self)
+        stack = _stack()
+        stack.append(self)
         try:
             return self.func(*args, **kwargs)
         finally:
-            _local.bypass_checks = old
+            stack.pop()
+            if not already:
+                bypassed.discard(self)
 
 
 def _build_call_args(func: Callable, args: tuple, kwargs: dict) -> dict:
@@ -170,6 +238,15 @@ def contract(fn: Optional[Callable] = None, *, policy: str = "block"):
         from gatekeep.events import get_event_logger
 
         wrapper = ContractWrapper(func, policy, get_event_logger())
+        previous = _registry.get(func.__name__)
+        if previous is not None and previous.func is not func:
+            warnings.warn(
+                f"A contract named {func.__name__!r} is already registered and will be "
+                "replaced. Contracts are looked up by function name, so MCP middleware "
+                "will enforce the new contract for that tool.",
+                UserWarning,
+                stacklevel=2,
+            )
         _registry[func.__name__] = wrapper
 
         @wraps(func)

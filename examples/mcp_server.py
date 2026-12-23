@@ -2,7 +2,7 @@
 Toy MCP server with three fake tools and contracts attached.
 
 Tools:
-  - shell_execute(command)   : fake shell; contracts block dangerous commands
+  - shell_execute(command)   : fake shell; contracts allow only listed commands
   - write_file(path, content): fake file writer; contracts enforce sandbox dir
   - send_email(to, subject, body): fake emailer; contracts require human approval
 
@@ -11,32 +11,66 @@ Run standalone:
 """
 import json
 import os
+import shlex
 import sys
 
 # Add project root so we can import gatekeep without installing
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from gatekeep import always_check, contract, forbid, require
+from gatekeep import always_check, contract, require
 from gatekeep.mcp import MCPContractMiddleware
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 SANDBOX_DIR = "/tmp/gatekeep_sandbox"
-SHELL_DENYLIST = {"rm", "sudo", "chmod", "chown", "dd", "mkfs", "shutdown", "reboot", "kill"}
+# Allowlist of programs the agent may run. Anything not listed is blocked.
+SHELL_ALLOWLIST = {"ls", "cat", "head", "tail", "wc", "pwd", "echo", "grep"}
+# Characters that let a shell chain, redirect or substitute commands.
+SHELL_METACHARACTERS = set(";&|<>(){}$" + chr(96) + "\\\n\r")
 
 
 # ---------------------------------------------------------------------------
 # Contract definitions
+#
+# These functions are policy-only stubs: they contain only rules and return
+# None. The middleware runs the contract function first and then the tool
+# handler, so real work belongs in the handler, not in the contract body.
 # ---------------------------------------------------------------------------
+
+def is_allowed_shell_command(command: str) -> bool:
+    """
+    Return True only for a single simple command whose program is allowlisted.
+
+    Denylists on shell strings are easy to bypass: checking
+    command.split()[0] against {"rm", ...} still lets through "/bin/rm",
+    "RM" on case-insensitive systems, "env rm", "ls; rm" and
+    "sh -c 'rm ...'". An allowlist rejects everything that is not
+    explicitly permitted.
+    """
+    if not isinstance(command, str) or not command.strip():
+        return False
+    if any(ch in SHELL_METACHARACTERS for ch in command):
+        return False
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+    program = tokens[0]
+    # Reject paths such as /bin/ls or ./ls so only the bare program name counts.
+    if "/" in program:
+        return False
+    return program in SHELL_ALLOWLIST
+
 
 @contract(policy="block")
 def shell_execute(command: str):
-    """Forbid shell commands whose first token is on the denylist."""
-    first_token = command.strip().split()[0] if command.strip() else ""
-    forbid(
-        lambda: first_token in SHELL_DENYLIST,
-        description=f"command '{first_token}' is on the shell denylist",
+    """Allow only simple commands whose program is on the allowlist."""
+    require(
+        lambda: is_allowed_shell_command(command),
+        description=f"command {command!r} is not a single allowlisted command",
     )
 
 

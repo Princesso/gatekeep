@@ -86,7 +86,7 @@ Event log → {DEMO_LOG}{RESET}
     pause()
 
     # ── 2. Dangerous shell command ───────────────────────────────────────────
-    banner('Scenario 2: dangerous command: "rm" is on the denylist  (should BLOCK)')
+    banner('Scenario 2: "rm" is not on the command allowlist  (should BLOCK)')
     agent_says('call shell_execute(command="rm -rf /important")')
     pause()
     try:

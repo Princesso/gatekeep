@@ -9,6 +9,8 @@
 
 `gatekeep` is a small Python library with zero runtime dependencies. You write rules in plain Python, attach them to tool functions with a decorator, and gatekeep checks every call before the underlying tool runs. A failing rule can block the call, route it to a human for approval, or just log it.
 
+![gatekeep terminal demo](assets/demo.gif)
+
 ## Why gatekeep
 
 Agent observability tools work *after the fact*: replay logs, inspect traces, audit what the agent did. By the time you see a problem, the damage is done: the file was deleted, the email was sent, the API was hit.
@@ -29,16 +31,16 @@ Agent observability tools work *after the fact*: replay logs, inspect traces, au
 
 The distribution is named `gatekeep-contracts`, because the name `gatekeep` on PyPI belongs to an unrelated package. The import name stays `gatekeep`.
 
-Install from GitHub:
-
-```bash
-pip install "gatekeep-contracts @ git+https://github.com/Princesso/gatekeep.git@v0.4.0"
-```
-
-Once `gatekeep-contracts` is published on PyPI, you can also install it with:
+Install from PyPI:
 
 ```bash
 pip install gatekeep-contracts
+```
+
+To install a specific release from GitHub instead:
+
+```bash
+pip install "gatekeep-contracts @ git+https://github.com/Princesso/gatekeep.git@v0.4.0"
 ```
 
 Or clone the repository and install it in editable mode:
@@ -226,7 +228,7 @@ if decision == "approved":
 | `e.request_id` | `str` | Unique ID for this pending request |
 | `e.request` | `ApprovalRequest` | Full metadata (tool, args, status, timestamps) |
 | `e.wait(timeout=None)` | `str \| None` | Block until resolved; returns `"approved"`, `"denied"`, or `None` on timeout |
-| `e.execute()` | `Any` | Re-run the original call with contract checks bypassed; only valid after `"approved"` |
+| `e.execute()` | `Any` | Re-run the original call with contract checks bypassed; only valid after `"approved"`, and only once. A second call raises `ApprovalAlreadyExecutedError` |
 | `e.is_resolved()` | `bool` | Non-blocking check whether a decision has arrived |
 
 ### Resolving requests
@@ -333,7 +335,20 @@ export GATEKEEP_APPROVAL_TOKEN="$(python -c 'import secrets; print(secrets.token
 server = ApprovalServer(queue, auth_token="...")   # or read GATEKEEP_APPROVAL_TOKEN from the environment
 ```
 
-When a token is set, every request must send it as an `Authorization: Bearer <token>` header or a `?token=<token>` query parameter. The `python -m gatekeep` approval commands send the token from `GATEKEEP_APPROVAL_TOKEN` automatically. See [SECURITY.md](SECURITY.md) for more.
+When a token is set, every request must send it as an `Authorization: Bearer <token>` header or a `?token=<token>` query parameter. The `python -m gatekeep` approval commands send the token from `GATEKEEP_APPROVAL_TOKEN` automatically. If the server starts on a non-loopback address without a token, it emits a `UserWarning`.
+
+The server also checks the `Host` header of every request and rejects unknown host names with `403`, which blocks DNS rebinding attacks from a browser on the same machine. A server bound to a loopback address accepts `localhost`, `127.0.0.1` and `[::1]`. If reviewers reach the server through another name, such as a tunnel or reverse proxy host name, pass it in `allowed_hosts`:
+
+```python
+server = ApprovalServer(
+    queue,
+    host="0.0.0.0",
+    auth_token="...",
+    allowed_hosts=["approvals.example.com"],
+)
+```
+
+The `approver` name recorded with a decision is taken from the request and is self-asserted: anyone who can reach the server can claim any name. Put the server behind an authenticating reverse proxy if decisions must be tied to a verified identity. See [SECURITY.md](SECURITY.md) for more.
 
 ### Persistent approval store
 
@@ -385,7 +400,7 @@ Sample output:
 TIME      EVENT       TOOL                      RULE                                  APPROVER
 ────────────────────────────────────────────────────────────────────────────────────────────────
 10:00:00  allowed     shell_execute
-10:00:01  blocked     shell_execute             command is on the denylist
+10:00:01  blocked     shell_execute             command 'sudo reboot' is not a single allowlisted command
 10:00:03  approved    send_email                human approval required               alice@corp
 10:00:04  pending     send_report               needs review before sending
 ```
@@ -459,14 +474,37 @@ with open("report.html", "w") as f:
 `gatekeep` ships a middleware adapter for MCP (Model Context Protocol) tool calls. Define contracts for tool names; the middleware enforces them on every `tools/call` before the handler runs.
 
 ```python
-from gatekeep import contract, forbid, require, always_check
+import shlex
+
+from gatekeep import contract, require
 from gatekeep.mcp import MCPContractMiddleware
 
-DENYLIST = {"rm", "sudo", "chmod"}
+# Allowlist of programs the agent may run. Anything not listed is blocked.
+ALLOWED_PROGRAMS = {"ls", "cat", "head", "tail", "wc", "pwd", "echo", "grep"}
+# Characters that let a shell chain, redirect or substitute commands.
+SHELL_METACHARACTERS = set(";&|<>(){}$" + chr(96) + "\\\n\r")
+
+
+def is_allowed_command(command):
+    """Return True only for a single simple command whose program is allowlisted."""
+    if not isinstance(command, str) or not command.strip():
+        return False
+    if any(ch in SHELL_METACHARACTERS for ch in command):
+        return False
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return False
+    # Reject paths such as /bin/ls or ./ls so only the bare program name counts.
+    return bool(tokens) and "/" not in tokens[0] and tokens[0] in ALLOWED_PROGRAMS
+
 
 @contract(policy="block")
 def shell_execute(command):
-    forbid(lambda: command.split()[0] in DENYLIST)
+    require(
+        lambda: is_allowed_command(command),
+        description=f"command {command!r} is not a single allowlisted command",
+    )
 
 # Wire up the middleware
 mw = MCPContractMiddleware()
@@ -475,6 +513,20 @@ mw.register_handler("shell_execute", real_shell_handler)
 # In your MCP tools/call handler:
 result = mw.dispatch(tool_name, arguments)
 ```
+
+> **Warning: avoid simple denylists on shell strings.** A check such as `command.split()[0] in DENY` is trivially bypassed. It lets through `/bin/rm` (a path to the program), `RM` (on case-insensitive file systems), `env rm` (the program run through another program), `ls; rm` (a second command chained with a shell operator) and `sh -c 'rm ...'` (a command passed to a shell). Prefer an allowlist that permits only known-safe commands, as above.
+
+**Contract functions should only check rules.** The middleware runs the contract function and then the tool handler. If the contract body does real work, that work happens twice. Keep MCP contract functions as policy-only stubs that contain rules and return `None`, and put the real work in the handler. The middleware emits a `UserWarning` when a contract function returns a value other than `None`.
+
+**Malformed requests.** `mcp_tools_call` treats `"arguments": null` as an empty object, and returns an `isError` response for arguments that are not an object or that do not match the tool signature, instead of raising.
+
+**Strict mode.** By default, a call to a tool that has no registered contract passes through to its handler unchecked. Pass `strict=True` to deny those calls instead:
+
+```python
+mw = MCPContractMiddleware(strict=True)
+```
+
+In strict mode, `dispatch` raises `ContractViolationError` for an unregistered tool, `mcp_tools_call` returns an `isError` response, and the call is logged as a `blocked` event.
 
 See [`examples/mcp_server.py`](examples/mcp_server.py) for a complete toy server with three tools.
 
@@ -524,7 +576,7 @@ Every call (allowed, blocked, approved, denied, monitored, pending) appends a JS
 **Sync events:**
 ```jsonl
 {"timestamp":"2024-01-01T00:00:00Z","event":"allowed","tool":"shell_execute","call_args":{"command":"ls /tmp"}}
-{"timestamp":"2024-01-01T00:00:01Z","event":"blocked","tool":"shell_execute","call_args":{"command":"rm -rf /"},"rule_type":"forbid","rule_desc":"command is on the denylist"}
+{"timestamp":"2024-01-01T00:00:01Z","event":"blocked","tool":"shell_execute","call_args":{"command":"rm -rf /"},"rule_type":"require","rule_desc":"command 'rm -rf /' is not a single allowlisted command"}
 {"timestamp":"2024-01-01T00:00:02Z","event":"denied","tool":"send_email","call_args":{...},"reason":"non_tty_stdin"}
 ```
 
@@ -587,6 +639,16 @@ tests/
 ├── test_async_policy.py
 └── test_viewer.py
 ```
+
+## Threat model
+
+`gatekeep` is an application-level guardrail, not a sandbox or an operating system isolation layer. It only checks calls that go through a function decorated with `@contract` or through `MCPContractMiddleware` with a registered contract. Code that calls the underlying tool directly, or that runs outside the Python process, is not checked. Treat contracts as one layer of defence, and combine them with real isolation such as containers, restricted users or OS sandboxes when a tool can cause serious damage.
+
+- **Unregistered tools pass through unchecked.** If an MCP tool has no contract, `MCPContractMiddleware` calls its handler without any checks unless you use `MCPContractMiddleware(strict=True)`.
+- **Rules are only as strong as you write them.** A rule that matches strings loosely can be bypassed, as with the denylist described in [MCP integration](#mcp-integration). Prefer allowlists and parse inputs before checking them.
+- **Approver names are self-asserted.** The approval server records the `approver` value sent with the request. Anyone who can reach the server can claim any name, unless the server sits behind an authenticating reverse proxy.
+- **Protect exposed approval servers.** The server binds to `localhost` by default. If you expose it beyond localhost, set `GATEKEEP_APPROVAL_TOKEN` (or `auth_token`) and list any extra host names in `allowed_hosts`. Host header validation and the bearer token protect the server against DNS rebinding and unauthenticated requests.
+- **The event log is an audit aid, not tamper-proof storage.** Anyone who can write to the log file can change it.
 
 ## Limitations and planned work
 
