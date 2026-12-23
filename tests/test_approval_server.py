@@ -270,3 +270,94 @@ def test_confirmation_page_escapes_tool_metadata(queue_and_server):
         page = r.read().decode()
     assert "<script>alert(1)</script>" not in page
     assert "&lt;script&gt;" in page
+
+
+# ---------------------------------------------------------------------------
+# Host header validation
+# ---------------------------------------------------------------------------
+
+def _raw_request(port: int, path: str, host_header, method: str = "GET") -> int:
+    import http.client
+
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+    if isinstance(host_header, (list, tuple)):
+        for h in host_header:
+            conn.putheader("Host", h)
+    elif host_header is not None:
+        conn.putheader("Host", host_header)
+    if method == "POST":
+        conn.putheader("Content-Length", "2")
+        conn.endheaders(b"{}")
+    else:
+        conn.endheaders()
+    status = conn.getresponse().status
+    conn.close()
+    return status
+
+
+def test_loopback_host_headers_accepted(queue_and_server):
+    for host in (f"localhost:{PORT}", f"127.0.0.1:{PORT}", "localhost", f"[::1]:{PORT}"):
+        assert _raw_request(PORT, "/pending", host) == 200
+
+
+def test_mismatched_host_header_rejected(queue_and_server):
+    q, _ = queue_and_server
+    e = _make_pending(q)
+    assert _raw_request(PORT, "/pending", "evil.example") == 403
+    assert _raw_request(PORT, "/pending", f"evil.example:{PORT}") == 403
+    assert _raw_request(PORT, f"/approve/{e.request_id}", "evil.example", "POST") == 403
+    assert _raw_request(PORT, f"/approve/{e.request_id}", ["localhost", "evil.example"], "POST") == 403
+    assert not q.is_resolved(e.request_id)
+
+
+def test_missing_host_header_rejected(queue_and_server):
+    assert _raw_request(PORT, "/pending", None) == 403
+
+
+def test_allowed_hosts_accepts_tunnel_name():
+    q = ApprovalQueue()
+    server = ApprovalServer(
+        q, host="localhost", port=PORT + 2, allowed_hosts=["approve.example.com"]
+    )
+    server.start()
+    time.sleep(0.05)
+    try:
+        assert _raw_request(PORT + 2, "/pending", "approve.example.com") == 200
+        assert _raw_request(PORT + 2, "/pending", "other.example.com") == 403
+    finally:
+        server.stop()
+
+
+# ---------------------------------------------------------------------------
+# Warning when exposed without a token
+# ---------------------------------------------------------------------------
+
+def test_non_loopback_without_token_warns(monkeypatch):
+    monkeypatch.delenv("GATEKEEP_APPROVAL_TOKEN", raising=False)
+    server = ApprovalServer(ApprovalQueue(), host="0.0.0.0", port=0)
+    with pytest.warns(UserWarning, match="without an auth token"):
+        server.start()
+    server.stop()
+
+
+def test_non_loopback_with_token_does_not_warn(monkeypatch):
+    import warnings
+
+    monkeypatch.delenv("GATEKEEP_APPROVAL_TOKEN", raising=False)
+    server = ApprovalServer(ApprovalQueue(), host="0.0.0.0", port=0, auth_token="t0ken")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        server.start()
+    server.stop()
+
+
+def test_loopback_without_token_does_not_warn(monkeypatch):
+    import warnings
+
+    monkeypatch.delenv("GATEKEEP_APPROVAL_TOKEN", raising=False)
+    server = ApprovalServer(ApprovalQueue(), host="127.0.0.1", port=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        server.start()
+    server.stop()

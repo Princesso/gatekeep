@@ -28,17 +28,33 @@ Pass auth_token (or set the GATEKEEP_APPROVAL_TOKEN environment variable)
 to require callers to present the token, either as an
 "Authorization: Bearer <token>" header or as a "?token=<token>" query
 parameter.  Always set a token when the server is reachable from outside
-localhost.
+localhost.  When the server starts on a non-loopback address without a
+token, it emits a UserWarning.
+
+Requests whose Host header does not match the bound address are rejected
+with 403.  This blocks DNS rebinding attacks, where a web page in a
+browser on the same machine sends requests to the local server under an
+attacker-controlled host name.  When bound to a loopback address, the
+loopback names localhost, 127.0.0.1 and [::1] are accepted.  Pass
+allowed_hosts to accept other names, for example the public host name of
+a tunnel or reverse proxy.
+
+The approver name recorded with a decision is taken from the request and
+is self-asserted: anyone who can reach the server can claim any name.
+Put the server behind an authenticating reverse proxy if decisions must
+be tied to a verified identity.
 """
 from __future__ import annotations
 
 import hmac
 import html
+import ipaddress
 import json
 import os
 import threading
+import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Optional, TYPE_CHECKING
+from typing import Iterable, Optional, TYPE_CHECKING
 from urllib.parse import parse_qs, urlencode, urlparse
 
 if TYPE_CHECKING:
@@ -69,10 +85,72 @@ _CONFIRM_PAGE = """<!DOCTYPE html>
 """
 
 
+_LOOPBACK_NAMES = ("localhost", "127.0.0.1", "::1")
+
+
+def _normalise_host(host: str) -> str:
+    return host.strip().strip("[]").lower()
+
+
+def _is_loopback(host: str) -> bool:
+    name = _normalise_host(host)
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _split_host_header(value: str) -> Optional[str]:
+    """Return the host part of a Host header, or None if it is malformed."""
+    value = value.strip()
+    if not value:
+        return None
+    if value.startswith("["):
+        end = value.find("]")
+        if end == -1:
+            return None
+        rest = value[end + 1:]
+        if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+            return None
+        return value[1:end].lower()
+    if value.count(":") == 1:
+        host, port = value.split(":")
+        if port and not port.isdigit():
+            return None
+        return host.lower() or None
+    if ":" in value:
+        # Bare IPv6 without brackets is not valid in a Host header.
+        return None
+    return value.lower()
+
+
+def build_allowed_hosts(
+    bound_host: str,
+    allowed_hosts: Optional[Iterable[str]] = None,
+) -> set:
+    """Host names accepted in the Host header for a server bound to bound_host."""
+    allowed = set()
+    bound = _normalise_host(bound_host or "")
+    if bound in ("", "0.0.0.0", "::"):
+        # Bound to all interfaces: the reachable names are not known, so
+        # accept loopback names.  Add others through allowed_hosts.
+        allowed.update(_LOOPBACK_NAMES)
+    else:
+        allowed.add(bound)
+        if _is_loopback(bound):
+            allowed.update(_LOOPBACK_NAMES)
+    for host in allowed_hosts or ():
+        allowed.add(_normalise_host(host))
+    return allowed
+
+
 class _Handler(BaseHTTPRequestHandler):
     # Subclass sets these before starting the server
     queue: "ApprovalQueue"
     auth_token: Optional[str] = None
+    allowed_hosts: Optional[set] = None
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         pass  # silence default access log
@@ -96,6 +174,19 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _query(self) -> dict:
         return {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+
+    def _host_allowed(self) -> bool:
+        allowed = self.allowed_hosts
+        if allowed is None:
+            return True
+        values = self.headers.get_all("Host") or []
+        if len(values) != 1:
+            return False
+        host = _split_host_header(values[0])
+        return host is not None and host in allowed
+
+    def _reject_host(self) -> None:
+        self._send_json(403, {"error": "host header not allowed"})
 
     def _authorized(self) -> bool:
         expected = self.auth_token
@@ -193,6 +284,9 @@ class _Handler(BaseHTTPRequestHandler):
     # -- routing -------------------------------------------------------------
 
     def do_GET(self) -> None:
+        if not self._host_allowed():
+            self._reject_host()
+            return
         if not self._authorized():
             self._send_json(401, {"error": "missing or invalid approval token"})
             return
@@ -223,6 +317,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
+        if not self._host_allowed():
+            self._reject_host()
+            return
         if not self._authorized():
             self._send_json(401, {"error": "missing or invalid approval token"})
             return
@@ -252,6 +349,12 @@ class ApprovalServer:
     auth_token:
         When set, every request must present this token.  Defaults to the
         GATEKEEP_APPROVAL_TOKEN environment variable when not given.
+        Starting the server on a non-loopback host without a token emits a
+        UserWarning.
+    allowed_hosts:
+        Extra host names accepted in the Host header, for example the public
+        host name of a tunnel or reverse proxy.  Requests with any other Host
+        header are rejected with 403 to block DNS rebinding.
     """
 
     def __init__(
@@ -260,11 +363,13 @@ class ApprovalServer:
         host: str = "localhost",
         port: int = 8080,
         auth_token: Optional[str] = None,
+        allowed_hosts: Optional[Iterable[str]] = None,
     ):
         self.queue = queue
         self.host = host
         self.port = port
         self.auth_token = auth_token or os.environ.get("GATEKEEP_APPROVAL_TOKEN") or None
+        self.allowed_hosts = build_allowed_hosts(host, allowed_hosts)
         self._server: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
 
@@ -272,14 +377,25 @@ class ApprovalServer:
         if self._server is not None:
             return self
 
+        if not _is_loopback(self.host) and not self.auth_token:
+            warnings.warn(
+                f"ApprovalServer is bound to {self.host!r} without an auth token. "
+                "Anyone who can reach this address can approve or deny tool calls. "
+                "Set auth_token or the GATEKEEP_APPROVAL_TOKEN environment variable.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         queue = self.queue
         token = self.auth_token
+        allowed_hosts = set(self.allowed_hosts)
 
         class _BoundHandler(_Handler):
             pass
 
         _BoundHandler.queue = queue
         _BoundHandler.auth_token = token
+        _BoundHandler.allowed_hosts = allowed_hosts
 
         self._server = ThreadingHTTPServer((self.host, self.port), _BoundHandler)
         self._thread = threading.Thread(
