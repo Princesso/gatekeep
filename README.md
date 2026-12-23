@@ -516,6 +516,8 @@ result = mw.dispatch(tool_name, arguments)
 
 > **Warning: avoid simple denylists on shell strings.** A check such as `command.split()[0] in DENY` is trivially bypassed. It lets through `/bin/rm` (a path to the program), `RM` (on case-insensitive file systems), `env rm` (the program run through another program), `ls; rm` (a second command chained with a shell operator) and `sh -c 'rm ...'` (a command passed to a shell). Prefer an allowlist that permits only known-safe commands, as above.
 
+> **Note: a program allowlist does not restrict arguments.** `is_allowed_command` only checks that the command uses an allowlisted program without shell metacharacters. Arguments passed to that program are still unrestricted, so commands such as `cat ~/.ssh/id_rsa` or `grep -r password /` pass the check. When an allowlisted program accepts file or directory arguments, add a rule that validates those paths (for example, resolving them with `os.path.realpath` against an allowed directory) or run the tool inside an OS sandbox or container.
+
 **Contract functions should only check rules.** The middleware runs the contract function and then the tool handler. If the contract body does real work, that work happens twice. Keep MCP contract functions as policy-only stubs that contain rules and return `None`, and put the real work in the handler. The middleware emits a `UserWarning` when a contract function returns a value other than `None`.
 
 **Malformed requests.** `mcp_tools_call` treats `"arguments": null` as an empty object, and returns an `isError` response for arguments that are not an object or that do not match the tool signature, instead of raising.
