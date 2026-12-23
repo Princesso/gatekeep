@@ -31,6 +31,13 @@ You should receive an acknowledgement within a few days. Please allow time for a
 - Set the same `GATEKEEP_APPROVAL_TOKEN` value in the environment where you run `python -m gatekeep approve`, `deny` or `pending`, so the CLI sends the token.
 - Prefer the `Authorization` header over the query parameter, because URLs can end up in logs and browser history.
 - Use a long, random token and keep it out of source control.
+- When the server starts on a non-loopback address, for example `0.0.0.0`, without a token, it emits a `UserWarning`. Treat that warning as a configuration error and set a token before exposing the server.
+- The server checks the `Host` header of every request and rejects unknown host names with `403`. This blocks DNS rebinding attacks, where a web page open in a browser on the same machine sends requests to the local server under an attacker-controlled host name. A server bound to a loopback address accepts `localhost`, `127.0.0.1` and `[::1]`. If reviewers reach the server through another name, such as the public host name of a tunnel or reverse proxy, pass that name in the `allowed_hosts` argument of `ApprovalServer`.
+- The `approver` name recorded with a decision is taken from the request and is self-asserted. Anyone who can reach the server can claim any name. If decisions must be tied to a verified identity, put the server behind an authenticating reverse proxy.
+
+## Threat boundaries
+
+gatekeep is an application-level guardrail, not a sandbox. It only checks calls that pass through a `@contract` function or through `MCPContractMiddleware` with a registered contract. By default, MCP tools without a contract pass through unchecked; use `MCPContractMiddleware(strict=True)` to deny them. Rules are plain Python, so a loosely written rule, such as a denylist matched against the first word of a shell command, can be bypassed. Prefer allowlists, and combine gatekeep with operating system isolation when a tool can cause serious damage. See the Threat model section in [README.md](README.md) for details.
 
 ## Event logs
 
