@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -243,6 +244,61 @@ def test_auth_token_required_when_configured():
         assert not q.is_resolved(e.request_id)
         assert call("/pending", headers={"Authorization": "Bearer s3cret"}) == 200
         assert call(f"/approve/{e.request_id}?token=s3cret", "POST") == 200
+        assert q.get_request(e.request_id).status == "approved"
+    finally:
+        server.stop()
+
+
+def test_confirmation_page_keeps_token_out_of_form_action():
+    q = ApprovalQueue()
+    server = ApprovalServer(q, host="localhost", port=PORT + 3, auth_token="s3cret")
+    server.start()
+    time.sleep(0.05)
+    try:
+        e = _make_pending(q)
+        url = (
+            f"http://localhost:{PORT + 3}/approve/{e.request_id}"
+            "?token=s3cret&approver=alice&notes=lgtm"
+        )
+        with urllib.request.urlopen(url, timeout=5) as r:
+            page = r.read().decode()
+
+        match = re.search(r'action="([^"]*)"', page)
+        assert match is not None
+        action = match[1]
+        assert action.startswith(f"/approve/{e.request_id}")
+        assert "token" not in action
+        assert "approver=alice" in action and "notes=lgtm" in action
+        assert 'name="token" value="s3cret"' in page
+        assert "token=s3cret" not in page
+    finally:
+        server.stop()
+
+
+def test_form_post_authenticates_with_hidden_token():
+    q = ApprovalQueue()
+    server = ApprovalServer(q, host="localhost", port=PORT + 4, auth_token="s3cret")
+    server.start()
+    time.sleep(0.05)
+    try:
+        e = _make_pending(q)
+        url = f"http://localhost:{PORT + 4}/approve/{e.request_id}"
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+
+        bad = urllib.request.Request(
+            url, data=b"token=wrong", headers=headers, method="POST"
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(bad, timeout=5)
+        assert exc_info.value.code == 401
+        assert not q.is_resolved(e.request_id)
+
+        good = urllib.request.Request(
+            url, data=b"token=s3cret", headers=headers, method="POST"
+        )
+        with urllib.request.urlopen(good, timeout=5) as r:
+            data = json.loads(r.read())
+        assert data["status"] == "ok"
         assert q.get_request(e.request_id).status == "approved"
     finally:
         server.stop()
