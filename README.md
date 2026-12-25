@@ -647,7 +647,7 @@ tests/
 - **Unregistered tools pass through unchecked.** If an MCP tool has no contract, `MCPContractMiddleware` calls its handler without any checks unless you use `MCPContractMiddleware(strict=True)`.
 - **Rules are only as strong as you write them.** A rule that matches strings loosely can be bypassed, as with the denylist described in [MCP integration](#mcp-integration). Prefer allowlists and parse inputs before checking them.
 - **Approver names are self-asserted.** The approval server records the `approver` value sent with the request. Anyone who can reach the server can claim any name, unless the server sits behind an authenticating reverse proxy.
-- **Protect exposed approval servers.** The server binds to `localhost` by default. If you expose it beyond localhost, set `GATEKEEP_APPROVAL_TOKEN` (or `auth_token`) and list any extra host names in `allowed_hosts`. Host header validation and the bearer token protect the server against DNS rebinding and unauthenticated requests.
+- **Protect exposed approval servers.** The server binds to `localhost` by default. If you expose it beyond localhost, set `GATEKEEP_APPROVAL_TOKEN` (or `auth_token`) and list any extra host names in `allowed_hosts`. Host header validation, the Origin check on POST requests and the bearer token protect the server against DNS rebinding, cross-site form posts and unauthenticated requests.
 - **The event log is an audit aid, not tamper-proof storage.** Anyone who can write to the log file can change it.
 
 ## Limitations and planned work
