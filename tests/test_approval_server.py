@@ -315,6 +315,32 @@ def test_missing_host_header_rejected(queue_and_server):
     assert _raw_request(PORT, "/pending", None) == 403
 
 
+def test_cross_origin_post_rejected(queue_and_server):
+    q, _ = queue_and_server
+    e = _make_pending(q)
+    for origin in ("http://evil.example", "null", "http://localhost.evil.example"):
+        status, _ = _status_of(
+            f"/approve/{e.request_id}", "POST",
+            {"Content-Type": "application/json", "Origin": origin}, b"{}")
+        assert status == 403
+    status, _ = _status_of(
+        f"/deny/{e.request_id}", "POST",
+        {"Content-Type": "application/json", "Origin": "http://evil.example"}, b"{}")
+    assert status == 403
+    assert not q.is_resolved(e.request_id)
+
+
+def test_matching_origin_post_accepted(queue_and_server):
+    q, _ = queue_and_server
+    for origin in (f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"):
+        e = _make_pending(q)
+        status, _ = _status_of(
+            f"/approve/{e.request_id}", "POST",
+            {"Content-Type": "application/json", "Origin": origin}, b"{}")
+        assert status == 200
+        assert q.get_request(e.request_id).status == "approved"
+
+
 def test_allowed_hosts_accepts_tunnel_name():
     q = ApprovalQueue()
     server = ApprovalServer(

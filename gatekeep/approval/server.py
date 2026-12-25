@@ -39,6 +39,11 @@ loopback names localhost, 127.0.0.1 and [::1] are accepted.  Pass
 allowed_hosts to accept other names, for example the public host name of
 a tunnel or reverse proxy.
 
+POST requests with an Origin header that does not match the allowed hosts
+are rejected with 403 as well, so a cross-site form cannot approve or deny
+a request.  Requests without an Origin header (for example curl) are still
+accepted.
+
 The approver name recorded with a decision is taken from the request and
 is self-asserted: anyone who can reach the server can claim any name.
 Put the server behind an authenticating reverse proxy if decisions must
@@ -188,6 +193,28 @@ class _Handler(BaseHTTPRequestHandler):
     def _reject_host(self) -> None:
         self._send_json(403, {"error": "host header not allowed"})
 
+    def _origin_allowed(self) -> bool:
+        allowed = self.allowed_hosts
+        if allowed is None:
+            return True
+        values = self.headers.get_all("Origin") or []
+        if not values:
+            return True
+        if len(values) != 1:
+            return False
+        origin = values[0].strip()
+        if not origin or origin.lower() == "null":
+            return False
+        parsed = urlparse(origin)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        if parsed.username is not None or parsed.password is not None:
+            return False
+        if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+            return False
+        host = parsed.hostname
+        return host is not None and _normalise_host(host) in allowed
+
     def _authorized(self) -> bool:
         expected = self.auth_token
         if not expected:
@@ -319,6 +346,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._host_allowed():
             self._reject_host()
+            return
+        if not self._origin_allowed():
+            self._send_json(403, {"error": "origin not allowed"})
             return
         if not self._authorized():
             self._send_json(401, {"error": "missing or invalid approval token"})
