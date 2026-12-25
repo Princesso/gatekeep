@@ -77,7 +77,7 @@ _CONFIRM_PAGE = """<!DOCTYPE html>
 <p>Request ID: <code>{request_id}</code></p>
 <p>Current status: <strong>{status}</strong></p>
 <form method="post" action="{action}">
-<button type="submit" style="font-size:1rem;padding:.5rem 1rem">{decision_label}</button>
+{token_field}<button type="submit" style="font-size:1rem;padding:.5rem 1rem">{decision_label}</button>
 </form>
 <p>Nothing changes until you press the button.</p>
 </body>
@@ -188,7 +188,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _reject_host(self) -> None:
         self._send_json(403, {"error": "host header not allowed"})
 
-    def _authorized(self) -> bool:
+    def _authorized(self, raw_body: Optional[bytes] = None) -> bool:
         expected = self.auth_token
         if not expected:
             return True
@@ -198,10 +198,23 @@ class _Handler(BaseHTTPRequestHandler):
             supplied = header[7:].strip()
         if not supplied:
             supplied = self._query().get("token", "")
+        if not supplied and raw_body:
+            supplied = self._form_token(raw_body)
         return hmac.compare_digest(supplied.encode(), expected.encode())
 
-    def _body(self) -> Optional[dict]:
-        """Return the parsed JSON body, {} when empty, or None on error."""
+    def _form_token(self, raw_body: bytes) -> str:
+        """The token from an HTML form POST body, if that is the body shape."""
+        ctype = self.headers.get("Content-Type", "")
+        if ctype.split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
+            return ""
+        try:
+            values = parse_qs(raw_body.decode("utf-8")).get("token", [""])
+        except (UnicodeDecodeError, ValueError):
+            return ""
+        return values[0] if values else ""
+
+    def _read_body(self) -> Optional[bytes]:
+        """Read the request body once, enforcing the size limit."""
         raw_length = self.headers.get("Content-Length", "0") or "0"
         try:
             length = int(raw_length)
@@ -214,9 +227,12 @@ class _Handler(BaseHTTPRequestHandler):
         if length > MAX_BODY_BYTES:
             self._send_json(413, {"error": "request body too large"})
             return None
-        if not length:
+        return self.rfile.read(length) if length else b""
+
+    def _body(self, raw: bytes) -> dict:
+        """Return the parsed JSON body, {} when empty or not a JSON object."""
+        if not raw:
             return {}
-        raw = self.rfile.read(length)
         try:
             data = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -240,10 +256,17 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": f"request {request_id!r} not found"})
             return
         q = self._query()
-        keep = {k: q[k] for k in ("approver", "notes", "token") if k in q}
+        keep = {k: q[k] for k in ("approver", "notes") if k in q}
         action = urlparse(self.path).path
         if keep:
             action += "?" + urlencode(keep)
+        token = q.get("token")
+        token_field = ""
+        if token:
+            token_field = (
+                '<input type="hidden" name="token" value="'
+                f'{html.escape(token, quote=True)}">\n'
+            )
         label = "Approve" if decision == "approved" else "Deny"
         page = _CONFIRM_PAGE.format(
             decision_label=label,
@@ -252,18 +275,17 @@ class _Handler(BaseHTTPRequestHandler):
             request_id=html.escape(request_id),
             status=html.escape(str(request.status)),
             action=html.escape(action, quote=True),
+            token_field=token_field,
         )
         self._send(200, page.encode(), "text/html; charset=utf-8")
 
-    def _resolve(self, decision: str) -> None:
+    def _resolve(self, decision: str, raw_body: bytes = b"") -> None:
         request_id = self._request_id()
         if not request_id:
             self._send_json(400, {"error": "missing request_id in path"})
             return
 
-        b = self._body()
-        if b is None:
-            return
+        b = self._body(raw_body)
         q = self._query()
         resolver = b.get("approver") or q.get("approver") or "api"
         notes = b.get("notes") or q.get("notes")
@@ -320,15 +342,18 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._host_allowed():
             self._reject_host()
             return
-        if not self._authorized():
+        raw_body = self._read_body()
+        if raw_body is None:
+            return
+        if not self._authorized(raw_body):
             self._send_json(401, {"error": "missing or invalid approval token"})
             return
         path = urlparse(self.path).path.rstrip("/")
 
         if path.startswith("/approve/"):
-            self._resolve("approved")
+            self._resolve("approved", raw_body)
         elif path.startswith("/deny/"):
-            self._resolve("denied")
+            self._resolve("denied", raw_body)
         else:
             self._send_json(404, {"error": "not found"})
 
