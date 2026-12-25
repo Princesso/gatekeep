@@ -209,6 +209,23 @@ def test_mcp_tools_call_missing_required_argument():
     assert calls == []
 
 
+def test_mcp_tools_call_handler_type_error_is_execution_error():
+    @contract(policy="block")
+    def mcp_broken_tool(value):
+        require(lambda: value > 0, description="value must be positive")
+
+    def broken_handler(value):
+        return value["missing"]
+
+    mw = MCPContractMiddleware()
+    mw.register_handler("mcp_broken_tool", broken_handler)
+    response = mw.mcp_tools_call(_wire("mcp_broken_tool", {"value": 1}))
+    assert response["isError"] is True
+    text = response["content"][0]["text"]
+    assert "Tool execution error" in text
+    assert "Invalid arguments" not in text
+
+
 def test_mcp_tools_call_non_dict_params():
     mw, _ = _args_middleware()
     response = mw.mcp_tools_call({"method": "tools/call", "params": ["x"]})

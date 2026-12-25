@@ -36,6 +36,7 @@ unchecked.  Pass strict=True to deny calls to tools that have no contract.
 """
 from __future__ import annotations
 
+import inspect
 import warnings
 from typing import Any, Callable, Dict, List, Optional
 
@@ -45,6 +46,22 @@ from gatekeep.events import get_event_logger
 
 def _error(text: str) -> dict:
     return {"content": [{"type": "text", "text": text}], "isError": True}
+
+
+class _ArgumentBindingError(TypeError):
+    """Tool arguments did not match the callable signature."""
+
+
+def _bind_arguments(func: Callable, arguments: dict) -> None:
+    """Raise _ArgumentBindingError if arguments cannot bind to func."""
+    try:
+        signature = inspect.signature(func)
+    except (TypeError, ValueError):
+        return
+    try:
+        signature.bind(**arguments)
+    except TypeError as exc:
+        raise _ArgumentBindingError(str(exc)) from None
 
 
 class MCPContractMiddleware:
@@ -116,6 +133,7 @@ class MCPContractMiddleware:
             )
 
         if contract_wrapper is not None:
+            _bind_arguments(contract_wrapper.func, arguments)
             contract_result = contract_wrapper.check(**arguments)
             if contract_result is not None:
                 warnings.warn(
@@ -130,6 +148,7 @@ class MCPContractMiddleware:
         if handler is None:
             raise KeyError(f"No handler registered for tool '{tool_name}'")
 
+        _bind_arguments(handler, arguments)
         return handler(**arguments)
 
     def list_tools(self) -> List[str]:
@@ -179,5 +198,7 @@ class MCPContractMiddleware:
             return response
         except KeyError as e:
             return _error(str(e))
-        except TypeError as e:
+        except _ArgumentBindingError as e:
             return _error(f"Invalid arguments for tool '{tool_name}': {e}")
+        except TypeError as e:
+            return _error(f"Tool execution error for tool '{tool_name}': {e}")

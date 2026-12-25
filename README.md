@@ -518,7 +518,7 @@ result = mw.dispatch(tool_name, arguments)
 
 **Contract functions should only check rules.** The middleware runs the contract function and then the tool handler. If the contract body does real work, that work happens twice. Keep MCP contract functions as policy-only stubs that contain rules and return `None`, and put the real work in the handler. The middleware emits a `UserWarning` when a contract function returns a value other than `None`.
 
-**Malformed requests.** `mcp_tools_call` treats `"arguments": null` as an empty object, and returns an `isError` response for arguments that are not an object or that do not match the tool signature, instead of raising.
+**Malformed requests.** `mcp_tools_call` treats `"arguments": null` as an empty object, and returns an `isError` response for arguments that are not an object or that do not match the tool signature, instead of raising. A `TypeError` raised inside the tool handler is reported as a tool execution error instead of an argument error.
 
 **Strict mode.** By default, a call to a tool that has no registered contract passes through to its handler unchecked. Pass `strict=True` to deny those calls instead:
 
