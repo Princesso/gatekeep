@@ -1,6 +1,9 @@
 """
 gatekeep CLI: approval queue management and log observability.
 
+Show the installed version:
+    python -m gatekeep --version
+
 Approval queue (requires a running ApprovalServer):
     python -m gatekeep pending  [--server http://localhost:8080]
     python -m gatekeep approve  <request_id>  [--server ...] [--approver alice]
@@ -19,6 +22,8 @@ import json
 import sys
 import urllib.error
 import urllib.request
+
+from gatekeep import __version__
 
 
 # ── HTTP helpers (approval queue commands) ────────────────────────────────────
@@ -145,6 +150,8 @@ def main() -> None:
         prog="gatekeep",
         description="gatekeep CLI: approval queue and log observability.",
     )
+
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     sub = parser.add_subparsers(dest="command", required=True)
 
